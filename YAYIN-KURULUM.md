@@ -10,7 +10,7 @@ Render API'si için Supabase Dashboard'daki **Connect** bölümünden **Session 
 
 ## 2. Render API servisi
 
-Render'da **New → Web Service** oluştur, aynı özel GitHub deposunu ve `main` dalını seç:
+Render'da **New → Web Service** oluştur, aynı GitHub deposunu ve `main` dalını seç:
 
 - Build Command: `pip install -r requirements.txt`
 - Start Command: `python server.py`
