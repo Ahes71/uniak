@@ -1,0 +1,19 @@
+# Private app data and credentials
+data/
+*.sqlite
+*.sqlite3
+*.db
+.env
+.env.*
+!.env.example
+
+# Python-generated files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local/editor files
+.DS_Store
+Thumbs.db
+.vscode/

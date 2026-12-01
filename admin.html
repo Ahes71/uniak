@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#087f68" />
+  <meta name="description" content="ÜniAK teşkilat ve Kampüse Hoş Geldin yönetim paneli" />
+  <title>Yönetim Merkezi · ÜniAK</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./features.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#genel" aria-label="ÜniAK ana sayfa">
+        <span class="brand-mark"><img src="./assets/uniak-logo.jpeg" alt="ÜniAK logosu"></span><span class="brand-copy"><b>ÜniAK</b><small>YÖNETİM MERKEZİ</small></span>
+      </a>
+      <div class="workspace"><span class="workspace-dot"></span><span><b>Genel Merkez</b><small>2026 · Kampüse Hoş Geldin</small></span><span class="chevron">⌄</span></div>
+      <div class="nav-label">ÇALIŞMA ALANI</div>
+      <nav class="main-nav" aria-label="Ana menü">
+        <a href="#genel" data-view="genel" class="nav-link active"><span class="nav-icon">▦</span> Genel Bakış</a>
+        <a href="#iller" data-view="iller" class="nav-link"><span class="nav-icon">⌖</span> İl Teşkilatları <span class="nav-count" id="provinceCount">81</span></a>
+        <a href="#komisyonlar" data-view="komisyonlar" class="nav-link"><span class="nav-icon">◈</span> Komisyonlar <span class="nav-count" id="commissionCount">16</span></a>
+        <a href="#puanlar" data-view="puanlar" class="nav-link"><span class="nav-icon">✳</span> Puan &amp; Sıralama</a>
+        <a href="./etkinlikler.html" class="nav-link"><span class="nav-icon">▣</span> Etkinlikler</a>
+        <a href="./duyurular.html" class="nav-link"><span class="nav-icon">◉</span> Duyurular</a>
+        <a href="#ekip" data-view="ekip" class="nav-link"><span class="nav-icon">♧</span> Teşkilat &amp; Hesaplar</a>
+      </nav>
+      <div class="nav-label second-label">YÖNETİM</div>
+      <nav class="main-nav"><a href="#ayarlar" data-view="ayarlar" class="nav-link"><span class="nav-icon">⚙</span> Sistem Ayarları</a></nav>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-help"><div class="help-icon">✦</div><b>Birlikte daha güçlüyüz.</b><p>ÜniAK'ın her köşesinden güzel haberler burada.</p><a href="./destek.html" class="help-link">Destek merkezine git <span>↗</span></a></div>
+      <button class="profile" id="profileBtn"><span class="avatar avatar-orange">ÜA</span><span class="profile-text"><b>Başkan hesabı</b><small>Önizleme rolü</small></span><span class="dots">···</span></button>
+    </aside>
+    <main class="main-area">
+      <header class="topbar"><button class="mobile-menu" id="mobileMenu" aria-label="Menüyü aç">☰</button><div class="breadcrumb">ÜniAK <span>/</span> <b id="crumb">Genel Bakış</b></div><div class="top-actions"><span class="today" id="today"></span><button class="icon-button" id="searchBtn" title="Ara">⌕</button><button class="icon-button notification" id="noticeBtn" title="Bildirimler" aria-label="Bildirimleri aç">♧<i id="noticeBadge"></i></button><span class="avatar avatar-orange top-avatar">ÜA</span></div></header>
+      <div class="content" id="content"></div>
+    </main>
+  </div>
+  <div id="modalRoot"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="./data.js"></script><script src="./app.js"></script>
+</body>
+</html>
+
