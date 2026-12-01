@@ -1,11 +1,11 @@
 (() => {
-  const $=s=>document.querySelector(s), page=document.body.dataset.page;
+  const $=s=>document.querySelector(s), page=document.body.dataset.page, apiBase=String(window.UNIAK_CONFIG?.apiBase||'').replace(/\/$/,'');
   let csrf='', currentUser=null, events=[], announcements=[],permissions=[];
   const hasPermission=key=>currentUser?.isRootAdmin||permissions.includes(key);
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const date=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?'Tarih belirtilmedi':new Intl.DateTimeFormat('tr-TR',{dateStyle:'full',timeStyle:'short'}).format(d);};
   const status={open:'Açık',in_progress:'İnceleniyor',answered:'Yanıtlandı',closed:'Kapalı'};
-  async function api(path,options={}){const headers={'Content-Type':'application/json',...(options.method?{'X-CSRF-Token':csrf}:{}),...(options.headers||{})};const r=await fetch(`/api${path}`,{...options,headers});const d=await r.json().catch(()=>({}));if(r.status===401){location.href=`./giris.html?next=${page==='events'?'etkinlikler.html':'duyurular.html'}`;throw new Error('Oturum açman gerekiyor.');}if(!r.ok)throw new Error(d.error||'İşlem tamamlanamadı.');return d;}
+  async function api(path,options={}){const headers={'Content-Type':'application/json',...(options.method?{'X-CSRF-Token':csrf}:{}),...(options.headers||{})};const r=await fetch(`${apiBase}/api${path}`,{...options,credentials:'include',headers});const d=await r.json().catch(()=>({}));if(r.status===401){location.href=`./giris.html?next=${page==='events'?'etkinlikler.html':'duyurular.html'}`;throw new Error('Oturum açman gerekiyor.');}if(!r.ok)throw new Error(d.error||'İşlem tamamlanamadı.');return d;}
   function message(text,good=false){const el=$('#pageNotice');if(!el)return;el.textContent=text;el.className=`form-message ${good?'success':''}`;}
   function toast(text){const el=$('#toast');el.className='toast';el.textContent=text;setTimeout(()=>{el.className='';},2500);}
   async function start(){try{const session=await api('/session');csrf=session.csrf;currentUser=session.user;$('#siteUser').textContent=currentUser.name;const d=await api('/bootstrap');events=d.events||[];announcements=d.announcements||[];permissions=d.permissions||[];if(page==='events')renderEvents();else renderAnnouncements();}catch(e){message(e.message);}}

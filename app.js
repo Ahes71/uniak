@@ -1,15 +1,16 @@
  (async () => {
   if (location.protocol === 'file:') {
-    document.body.innerHTML = '<main class="page-not-found"><strong>Önce sunucuyu başlat</strong><h2>Panel artık SQL veritabanıyla çalışıyor.</h2><p>ÜniAK klasöründeki <b>Baslat.bat</b> dosyasına çift tıkla. Açılan sayfa giriş ve veritabanı bağlantısını hazırlar.</p></main>';
+    document.body.innerHTML = '<main class="page-not-found"><strong>Yayın bağlantısını kullan</strong><h2>Panel bulut üzerinden açılır.</h2><p>ÜniAK yönetim merkezine Render adresinden gir. Dosyayı bilgisayardan doğrudan açmak oturum bağlantısını kurmaz.</p></main>';
     return;
   }
   let csrfToken='';
   const requestedPage=location.pathname.toLowerCase().endsWith('/admin.html')?'admin.html':'index.html';
   const loginUrl=`./giris.html?next=${encodeURIComponent(requestedPage)}`;
-  const apiRequest=async(path,options={})=>{const headers={'Content-Type':'application/json',...(options.method?{'X-CSRF-Token':csrfToken}:{}),...(options.headers||{})};const response=await fetch(`/api${path}`,{...options,headers});const data=await response.json().catch(()=>({}));if(response.status===401&&path!=='/session'){location.href=loginUrl;throw new Error('Oturum açman gerekiyor.');}if(!response.ok)throw new Error(data.error||'Sunucu isteği tamamlanamadı.');return data;};
+  const apiBase=String(window.UNIAK_CONFIG?.apiBase||'').replace(/\/$/,'');
+  const apiRequest=async(path,options={})=>{const headers={'Content-Type':'application/json',...(options.method?{'X-CSRF-Token':csrfToken}:{}),...(options.headers||{})};const response=await fetch(`${apiBase}/api${path}`,{...options,credentials:'include',headers});const data=await response.json().catch(()=>({}));if(response.status===401&&path!=='/session'){location.href=loginUrl;throw new Error('Oturum açman gerekiyor.');}if(!response.ok)throw new Error(data.error||'Sunucu isteği tamamlanamadı.');return data;};
   let session, serverState;
-  try { const response=await fetch('/api/session'); if(!response.ok){location.href=loginUrl;return;} session=await response.json();csrfToken=session.csrf;sessionStorage.setItem('uniak.csrf',csrfToken);serverState=await apiRequest('/bootstrap'); }
-  catch { document.body.innerHTML='<main class="page-not-found"><strong>Sunucuya ulaşılamıyor</strong><h2>Başlatıcı açık mı?</h2><p>ÜniAK klasöründeki Baslat.bat dosyasını çalıştır ve paneli <b>http://127.0.0.1:8765</b> adresinden aç.</p></main>';return; }
+  try { const response=await fetch(`${apiBase}/api/session`,{credentials:'include'}); if(!response.ok){location.href=loginUrl;return;} session=await response.json();csrfToken=session.csrf;sessionStorage.setItem('uniak.csrf',csrfToken);serverState=await apiRequest('/bootstrap'); }
+  catch { document.body.innerHTML='<main class="page-not-found"><strong>Bağlantı kurulamadı</strong><h2>Yönetim servisine ulaşılamıyor</h2><p>Bu site bulut API adresine bağlanamadı. Biraz sonra yeniden dene veya destek ekibine bildir.</p></main>';return; }
   window.UNIAK_API=apiRequest;window.UNIAK_USER=session.user;window.UNIAK_CSRF=csrfToken;
   const { provinces, commissions } = window.UNIAK_DATA;
   const seededProvinceMetrics=provinces.map(p=>({...p}));

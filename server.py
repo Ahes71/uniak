@@ -14,16 +14,19 @@ import sys
 import time
 import urllib.parse
 import webbrowser
+from datetime import date as _date, datetime as _datetime
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-DATA_DIR = Path(os.environ.get('UNIAK_DATA_DIR', str(ROOT / 'data'))).expanduser()
+DATA_DIR = ROOT / 'data'
 DB_PATH = DATA_DIR / 'uniak.sqlite3'
 SCHEMA_PATH = ROOT / 'db' / 'schema.sql'
+DATABASE_URL = os.environ.get('UNIAK_DATABASE_URL', '').strip()
 HOST = os.environ.get('UNIAK_HOST', '127.0.0.1')
 PORT = int(os.environ.get('PORT', os.environ.get('UNIAK_PORT', '8765')))
+ALLOWED_ORIGINS = {origin.strip().rstrip('/') for origin in os.environ.get('UNIAK_ALLOWED_ORIGINS', '').split(',') if origin.strip()}
 SESSION_SECONDS = 12 * 60 * 60
 MAX_BODY = 256 * 1024
 PBKDF2_ROUNDS = 310_000
@@ -50,7 +53,60 @@ DEFAULT_ROLE_PERMISSIONS = {
 }
 
 
-def connect() -> sqlite3.Connection:
+class PostgresRow(dict):
+    def __init__(self, row):
+        super().__init__((key, value.isoformat() if isinstance(value, (_datetime, _date)) else value) for key, value in row.items())
+    def __getitem__(self, key):
+        if isinstance(key, int): return list(self.values())[key]
+        return super().__getitem__(key)
+
+
+class PostgresCursor:
+    """Small SQLite-shaped adapter so the existing API can use Supabase Postgres."""
+    def __init__(self, cursor): self.cursor = cursor; self._lastrowid = None
+    def execute(self, query, params=()):
+        query = query.replace('?', '%s').replace(' COLLATE NOCASE', '')
+        query = re.sub(r'\b(email|username)\s*=\s*%s', r'lower(\1)=lower(%s)', query, flags=re.I)
+        if re.match(r'\s*INSERT\s+INTO\s+users\b', query, flags=re.I) and ' RETURNING ' not in query.upper():
+            query = query.rstrip().rstrip(';') + ' RETURNING id'
+        self.cursor = self.cursor.execute(query, params)
+        if ' RETURNING id' in query.upper():
+            row = self.cursor.fetchone()
+            self._lastrowid = row['id'] if row else None
+        return self
+    def executemany(self, query, rows):
+        query = query.replace('?', '%s').replace(' COLLATE NOCASE', '')
+        self.cursor = self.cursor.executemany(query, rows)
+        return self
+    def fetchone(self):
+        row = self.cursor.fetchone()
+        return PostgresRow(row) if row is not None else None
+    def fetchall(self): return [PostgresRow(row) for row in self.cursor.fetchall()]
+    def __iter__(self): return (PostgresRow(row) for row in self.cursor)
+    @property
+    def rowcount(self): return self.cursor.rowcount
+    @property
+    def lastrowid(self): return self._lastrowid
+
+
+class PostgresConnection:
+    def __init__(self, connection): self.connection = connection
+    def execute(self, query, params=()): return PostgresCursor(self.connection.cursor()).execute(query, params)
+    def executemany(self, query, rows): return PostgresCursor(self.connection.cursor()).executemany(query, rows)
+    def commit(self): return self.connection.commit()
+    def rollback(self): return self.connection.rollback()
+    def __enter__(self): self.connection.__enter__(); return self
+    def __exit__(self, kind, value, traceback): return self.connection.__exit__(kind, value, traceback)
+
+
+def connect():
+    if DATABASE_URL:
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+        except ImportError as exc:
+            raise RuntimeError('Supabase bağlantısı için psycopg paketini kur.') from exc
+        return PostgresConnection(psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10))
     db = sqlite3.connect(DB_PATH, timeout=10)
     db.row_factory = sqlite3.Row
     db.execute('PRAGMA foreign_keys = ON')
@@ -67,6 +123,10 @@ def load_seed() -> dict:
 
 
 def init_db() -> None:
+    if DATABASE_URL:
+        with connect() as db:
+            db.execute('SELECT 1')
+        return
     DATA_DIR.mkdir(exist_ok=True)
     with connect() as db:
         db.executescript(SCHEMA_PATH.read_text(encoding='utf-8'))
@@ -217,6 +277,12 @@ def password_digest(password: str, salt: bytes | None = None) -> str:
 
 
 def password_matches(password: str, encoded: str) -> bool:
+    if isinstance(encoded, str) and encoded.startswith(('$2a$', '$2b$', '$2y$')):
+        try:
+            import bcrypt
+            return bcrypt.checkpw(password.encode('utf-8'), encoded.encode('ascii'))
+        except (ImportError, ValueError, TypeError):
+            return False
     try:
         scheme, rounds, salt_hex, expected = encoded.split('$', 3)
         if scheme != 'pbkdf2_sha256':
@@ -269,6 +335,22 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store' if content_type.startswith('application/json') else 'no-cache')
         if length is not None:
             self.send_header('Content-Length', str(length))
+        origin = self.headers.get('Origin', '').rstrip('/')
+        if origin and origin in ALLOWED_ORIGINS:
+            self.send_header('Access-Control-Allow-Origin', origin)
+            self.send_header('Access-Control-Allow-Credentials', 'true')
+            self.send_header('Vary', 'Origin')
+
+    def do_OPTIONS(self):
+        origin = self.headers.get('Origin', '').rstrip('/')
+        if origin not in ALLOWED_ORIGINS:
+            self.send_response(403); self.end_headers(); return
+        self.send_response(204)
+        self._headers('text/plain; charset=utf-8', 0)
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-Token')
+        self.send_header('Access-Control-Max-Age', '600')
+        self.end_headers()
 
     def json_response(self, status: int, payload: dict, extra_headers: list[tuple[str, str]] | None = None):
         body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
@@ -683,6 +765,8 @@ class Handler(BaseHTTPRequestHandler):
             message='Bu kayıt daha önce eklenmiş veya seçilen görev dolu.'
             self.json_response(409,{'error':message})
         except Exception as exc:
+            if getattr(exc, 'sqlstate', None) in ('23502', '23503', '23505', '23514'):
+                self.json_response(409,{'error':'Bu kayıt zaten mevcut veya ilişkili alanlar geçersiz.'});return
             print(f'[ÜniAK] {type(exc).__name__}: {exc}')
             self.json_response(500,{'error':'Sunucuda beklenmeyen bir hata oluştu.'})
 
@@ -692,20 +776,23 @@ class Handler(BaseHTTPRequestHandler):
             if not hmac.compare_digest(str(data.get('setupToken','')),setup_token):
                 self.json_response(403,{'error':'İlk kurulum anahtarı hatalı.'});return
         elif self.client_address[0] not in ('127.0.0.1','::1'):
-            self.json_response(403,{'error':'Bulut kurulumunda UNIAK_SETUP_TOKEN ayarlanmalı.'});return
+            self.json_response(403,{'error':'Bulut ilk kurulumu için yönetim panelinde UNIAK_SETUP_TOKEN ayarlanmalı.'});return
         name=clean_text(data.get('name'),100)
         username=clean_text(data.get('username'),40)
         if not re.fullmatch(r'[A-Za-z0-9_.-]{3,40}',username):raise ValueError('Kullanıcı adı 3–40 karakter olmalı; harf, rakam, nokta, tire veya alt çizgi içerebilir.')
+        if username.casefold()!='ahes71':raise ValueError('İlk sistem yöneticisi kullanıcı adı Ahes71 olmalı.')
         email=clean_text(data.get('email'),254).lower()
         password=data.get('password','')
         if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+",email):raise ValueError('Geçerli bir e-posta adresi gir.')
         if not valid_password(password):raise ValueError('Şifre en az 12 karakter olmalı ve harf ile rakam içermeli.')
+        phone=self.clean_phone(data.get('phone',''))
+        if not phone:raise ValueError('Telefon numarası zorunludur.')
         with connect() as db:
             if db.execute('SELECT COUNT(*) FROM users').fetchone()[0]:
                 self.json_response(409,{'error':'İlk kurulum zaten tamamlanmış.'});return
             unit=db.execute("SELECT id FROM org_units WHERE kind='general' AND name='Genel Merkez'").fetchone()
             cur=db.execute("INSERT INTO users(full_name,username,email,password_hash,role,org_unit_id,status,phone) VALUES (?,?,?,?,'system_admin',?,'active',?)",
-                            (name,username,email,password_digest(password),unit['id'],self.clean_phone(data.get('phone',''))))
+                            (name,username,email,password_digest(password),unit['id'],phone))
             user_id=cur.lastrowid
             db.execute("INSERT OR REPLACE INTO system_settings(key,value,updated_at) VALUES ('root_admin_user_id',?,CURRENT_TIMESTAMP)",(str(user_id),))
             db.execute('UPDATE org_units SET leader_user_id=? WHERE id=?',(user_id,unit['id']))
@@ -719,8 +806,9 @@ class Handler(BaseHTTPRequestHandler):
         raw=secrets.token_urlsafe(32); csrf=secrets.token_urlsafe(32); now=int(time.time())
         db.execute('INSERT INTO sessions(token_hash,user_id,csrf_token,created_at,expires_at) VALUES (?,?,?,?,?)',
                    (ident(raw),user_id,csrf,now,now+SESSION_SECONDS))
-        secure='; Secure' if self.headers.get('X-Forwarded-Proto','').lower()=='https' else ''
-        self.session_cookie=f'uniak_session={raw}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_SECONDS}{secure}'
+        secure='; Secure' if ALLOWED_ORIGINS or self.headers.get('X-Forwarded-Proto','').lower()=='https' else ''
+        same_site='None' if ALLOWED_ORIGINS else 'Strict'
+        self.session_cookie=f'uniak_session={raw}; Path=/; HttpOnly; SameSite={same_site}; Max-Age={SESSION_SECONDS}{secure}'
         self.csrf_token=csrf
 
     def login(self,data):
@@ -1004,7 +1092,7 @@ class Handler(BaseHTTPRequestHandler):
     def create_announcement(self,user,data):
         if not self.has_permission(user,'announcements.create'):self.json_response(403,{'error':'Duyuru paylaşma yetkin yok.'});return
         title=clean_text(data.get('title'),160);category=clean_text(data.get('category'),60);body=clean_text(data.get('body'),6000);audience=clean_text(data.get('audience'),120)
-        pinned=1 if bool(data.get('pinned')) else 0
+        pinned=bool(data.get('pinned'))
         with connect() as db:
             aid=secrets.token_urlsafe(16)
             db.execute('INSERT INTO announcements(id,title,category,body,audience,pinned,created_by) VALUES (?,?,?,?,?,?,?)',(aid,title,category,body,audience,pinned,user['id']))
@@ -1066,11 +1154,11 @@ class Handler(BaseHTTPRequestHandler):
         self.json_response(200,{'ok':True})
 
     def read_notification(self,user,nid):
-        with connect() as db:db.execute('UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?',(nid,user['id']))
+        with connect() as db:db.execute('UPDATE notifications SET is_read=TRUE WHERE id=? AND user_id=?',(nid,user['id']))
         self.json_response(200,{'ok':True})
 
     def read_all_notifications(self,user):
-        with connect() as db:db.execute('UPDATE notifications SET is_read=1 WHERE user_id=?',(user['id'],))
+        with connect() as db:db.execute('UPDATE notifications SET is_read=TRUE WHERE user_id=?',(user['id'],))
         self.json_response(200,{'ok':True})
 
     def list_tickets(self,user):

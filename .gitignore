@@ -1,4 +1,3 @@
-# Private app data and credentials
 data/
 *.sqlite
 *.sqlite3
@@ -6,14 +5,12 @@ data/
 .env
 .env.*
 !.env.example
-
-# Python-generated files
 __pycache__/
 *.py[cod]
 .venv/
 venv/
-
-# Local/editor files
-.DS_Store
+public/
+assets/assets/
+supabase/.temp/
 Thumbs.db
-.vscode/
+.DS_Store

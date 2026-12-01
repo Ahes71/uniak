@@ -1,8 +1,8 @@
 (() => {
-  const $=s=>document.querySelector(s), csrfKey='uniak.csrf';let csrf='';let isAdmin=false;
+  const $=s=>document.querySelector(s), csrfKey='uniak.csrf',apiBase=String(window.UNIAK_CONFIG?.apiBase||'').replace(/\/$/,'');let csrf='';let isAdmin=false;
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const time=s=>{const d=new Date(s);return Number.isNaN(d.getTime())?s:new Intl.DateTimeFormat('tr-TR',{dateStyle:'medium',timeStyle:'short'}).format(d);};
-  async function api(path,options={}){const r=await fetch(`/api${path}`,{...options,headers:{'Content-Type':'application/json',...(options.method&&options.method!=='GET'?{'X-CSRF-Token':csrf}:{}),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(r.status===401){location.href='./giris.html?next=destek.html';throw new Error('Oturum gerekli.');}if(!r.ok)throw new Error(d.error||'İşlem tamamlanamadı.');return d;}
+  async function api(path,options={}){const r=await fetch(`${apiBase}/api${path}`,{...options,credentials:'include',headers:{'Content-Type':'application/json',...(options.method&&options.method!=='GET'?{'X-CSRF-Token':csrf}:{}),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(r.status===401){location.href='./giris.html?next=destek.html';throw new Error('Oturum gerekli.');}if(!r.ok)throw new Error(d.error||'İşlem tamamlanamadı.');return d;}
   function toast(text){const el=$('#toast');el.className='toast';el.textContent=text;setTimeout(()=>{el.className='';},2600);}
   function message(text,good=false){const el=$('#supportNotice');el.textContent=text;el.className=`form-message ${good?'success':''}`;}
   function statusLabel(s){return {open:'Açık',in_progress:'İnceleniyor',answered:'Yanıtlandı',closed:'Kapalı'}[s]||s;}
