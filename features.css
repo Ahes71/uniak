@@ -102,13 +102,32 @@
 }
 @media(max-width:560px){
   .auth-layout{display:flex;flex-direction:column;width:100%;overflow:hidden}
-  .auth-panel{order:-1}
+  .auth-panel{order:1}
   .auth-art{order:0}
-  .auth-art{min-height:350px;padding:18px 16px 124px}
+  .auth-art{min-height:0;padding:18px 16px 22px}
   .auth-panel{padding:14px 12px calc(18px + env(safe-area-inset-bottom))}
   .auth-card{padding:22px 17px;border-radius:16px}
   .auth-card h2{font-size:20px;line-height:1.25}
-  .auth-image-pair{left:12px;right:12px;gap:8px}
+  .auth-image-pair{order:2;position:static;width:100%;margin:0;padding:12px 12px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(145deg,#087f68,#086855);gap:8px}
   .auth-image-card{grid-template-rows:74px auto;min-width:0}
   .auth-image-card figcaption{font-size:9px;white-space:nowrap}
+}
+
+/* Keep every written part above the campaign photos on phone screens. */
+@media(min-width:761px){
+  .auth-layout{grid-template-columns:1.05fr .95fr;grid-template-rows:minmax(0,1fr) auto;background:linear-gradient(90deg,#087f68 0%,#086855 52.5%,#f5f8f6 52.5%,#f5f8f6 100%)}
+  .auth-art{grid-column:1;grid-row:1;background:transparent;min-height:0}
+  .auth-panel{grid-column:2;grid-row:1 / span 2}
+  .auth-image-pair{grid-column:1;grid-row:2;position:static;justify-self:center;align-self:end;width:min(510px,calc(52.5vw - 16vw));margin:0 auto 22px}
+}
+@media(max-width:760px){
+  .auth-layout{display:flex;flex-direction:column;background:#f5f8f6;overflow:hidden}
+  .auth-art{order:0;min-height:0;padding:20px 7vw 22px;gap:22px;justify-content:flex-start;background:linear-gradient(145deg,#087f68,#086855)}
+  .auth-panel{order:1;width:100%;padding:16px 14px;background:#f5f8f6}
+  .auth-image-pair{order:2;position:static;width:100%;margin:0;padding:12px 14px 20px;background:linear-gradient(145deg,#087f68,#086855);gap:10px}
+}
+@media(max-width:560px){
+  .auth-art{padding:18px 16px 20px;gap:18px}
+  .auth-panel{padding:14px 12px calc(18px + env(safe-area-inset-bottom))}
+  .auth-image-pair{padding:12px 12px calc(18px + env(safe-area-inset-bottom));gap:8px}
 }
