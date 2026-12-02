@@ -1,39 +1,27 @@
-# ÜniAK — Static arayüz + Supabase veritabanı
+# ÜniAK yayını: Render Static Site + Supabase
 
-Bu uygulama iki çevrimiçi parçayla çalışır: Render Static Site arayüz dosyalarını sunar; aynı GitHub deposundan açılan Render Web Service yönetim API'sini çalıştırır. Yönetim API'si Supabase Postgres'e bağlanır. Bilgisayardaki `Baslat.bat` bu yayın için gerekmez.
+Bu yapı tek bir Render **Static Site** ile açılır; yönetim servisini uyandırmak gerekmez. Arayüz Supabase Auth ve veritabanına doğrudan bağlanır. Eski `server.py` yalnızca bilgisayarda yerel çalıştırma içindir.
 
-## 1. Supabase veritabanı
+## Render ayarları
 
-`supabase/hosted_postgres.sql` şeması doğru proje olan `yfxrnzlqpanauytzqeax` üzerinde uygulandı. Doğrulamada 81 il, 16 komisyon, 24 rol yetkisi ve RLS koruması görüldü; kullanıcı tablosu henüz boş. Yeniden çalıştırma. SQL dosyasını yalnızca yeni bir Supabase projesine geçersen kullan. Önceki `supabase/schema.sql` dosyasını kullanma.
-
-Render API'si için Supabase Dashboard'daki **Connect** bölümünden **Session pooler** bağlantı adresini al. Parolayı GitHub'a, `config.js` içine veya sohbete koyma; yalnızca Render Web Service'in gizli Environment Variables alanında `UNIAK_DATABASE_URL` olarak sakla.
-
-## 2. Render API servisi
-
-Render'da **New → Web Service** oluştur, aynı GitHub deposunu ve `main` dalını seç:
-
-- Build Command: `pip install -r requirements.txt`
-- Start Command: `python server.py`
-
-Environment Variables:
-
-- `UNIAK_HOST` = `0.0.0.0`
-- `UNIAK_DATABASE_URL` = Supabase Session pooler bağlantı adresi
-- `UNIAK_ALLOWED_ORIGINS` = Static Site'ın tam HTTPS adresi (ör. `https://uniak.onrender.com`)
-- `UNIAK_SETUP_TOKEN` = ilk yönetici hesabını açmak için uzun ve rastgele bir anahtar
-
-Render `PORT` değişkenini otomatik sağlar. İlk yönetici oluşturulduktan sonra `UNIAK_SETUP_TOKEN` değerini kaldır.
-
-## 3. Render Static Site
-
-Mevcut Static Site ayarlarında:
+Mevcut Static Site hizmetinde:
 
 - Build Command: `python build_static.py`
 - Publish Directory: `public`
-- Environment Variable: `UNIAK_API_URL` = API Web Service'in HTTPS adresi
+- Environment Variables bölümüne yalnızca `SUPABASE_URL` ve `SUPABASE_PUBLISHABLE_KEY` ekle.
 
-Kaydet ve son commit'i yeniden yayınla. Build sırasında yalnızca herkese açık HTML/CSS/JS ve görseller `public/` içine kopyalanır; Python API kodu ve SQL dosyaları Static Site'a yayınlanmaz.
+`SUPABASE_URL`, Supabase proje URL'sidir (`https://….supabase.co`). `SUPABASE_PUBLISHABLE_KEY`, `sb_publishable_` ile başlayan açık anahtardır. `SUPABASE_SECRET_KEY` buraya yazılmaz. Kaydedip **Manual Deploy → Deploy latest commit** ile yeniden yayınla. `render.yaml` bu Static Site ayarlarını da tanımlar.
+
+## Supabase ilk kurulum
+
+`supabase/hosted_postgres.sql` ana tabloları ve başlangıç verilerini kurar. Bu dosya daha önce aynı Supabase projesinde çalıştırıldıysa tekrar çalıştırma. Ardından Supabase Dashboard → **SQL Editor** ekranında `supabase/static_client_migration.sql` dosyasının tamamını çalıştır.
+
+SQL tamamlandıktan sonra, yine SQL Editor'de `select public.uniak_issue_setup_token();` komutunu çalıştır. Dönen tek seferlik anahtarı ilk yönetici hesabını oluştururken kullan. Bu anahtarın yer aldığı sonucu kimseyle paylaşma. İlk kayıt tamamlanınca anahtar veritabanından silinir.
+
+Supabase Auth e-posta doğrulaması açıksa, ilk yönetici/davet hesabı için gelen doğrulama bağlantısını aç. Sonrasında giriş ekranından e-posta veya kullanıcı adı ve Supabase Auth şifresiyle giriş yapılır.
 
 ## Güvenlik
 
-`sb_secret_...` anahtarı bu projede kullanılmaz ve tarayıcıya eklenmez. Bu anahtar daha önce sohbette paylaşıldığı için Supabase'ten iptal edip yenile. Kullanıcı parolaları `users.password_hash` içinde düz metin değil bcrypt veya PBKDF2 olarak tutulmalıdır.
+Tarayıcıya yalnızca proje URL'si ve publishable key gider. Secret key'i hiçbir zaman Render Static Site değişkenine, GitHub'a veya HTML/JS dosyalarına koyma. Daha önce sohbette paylaşılan secret key'i Supabase ayarlarından iptal edip yenile. Veritabanı tablolarına doğrudan tarayıcı erişimi kapalıdır; işlemler izin denetimli RPC üzerinden yapılır.
+
+`file://` ile açılan sayfa çevrimiçi oturum açmaz. Yayındaki paneli Render Static Site HTTPS adresinden aç.

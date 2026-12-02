@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: uniak
+    runtime: static
+    buildCommand: python build_static.py
+    staticPublishPath: public

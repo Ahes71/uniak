@@ -3,10 +3,11 @@
   const requestedPage=location.pathname.toLowerCase().endsWith('/admin.html')?'admin.html':'index.html';
   const loginUrl=`./giris.html?next=${encodeURIComponent(requestedPage)}`;
   const apiBase=String(window.UNIAK_CONFIG?.apiBase||'').replace(/\/$/,'');
-  const apiRequest=async(path,options={})=>{const headers={'Content-Type':'application/json',...(options.method?{'X-CSRF-Token':csrfToken}:{}),...(options.headers||{})};const response=await fetch(`${apiBase}/api${path}`,{...options,credentials:'include',headers});const data=await response.json().catch(()=>({}));if(response.status===401&&path!=='/session'){location.href=loginUrl;throw new Error('Oturum açman gerekiyor.');}if(!response.ok)throw new Error(data.error||'Sunucu isteği tamamlanamadı.');return data;};
+  const hosted=window.UNIAK_CONFIG?.mode==='supabase';
+  const apiRequest=async(path,options={})=>{if(hosted)return window.UNIAK_SUPABASE_API.request(path,options);const headers={'Content-Type':'application/json',...(options.method?{'X-CSRF-Token':csrfToken}:{}),...(options.headers||{})};const response=await fetch(`${apiBase}/api${path}`,{...options,credentials:'include',headers});const data=await response.json().catch(()=>({}));if(response.status===401&&path!=='/session'){location.href=loginUrl;throw new Error('Oturum açman gerekiyor.');}if(!response.ok)throw new Error(data.error||'Sunucu isteği tamamlanamadı.');return data;};
   let session, serverState;
-  try { const response=await fetch(`${apiBase}/api/session`,{credentials:'include'}); if(!response.ok){location.href=loginUrl;return;} session=await response.json();csrfToken=session.csrf;sessionStorage.setItem('uniak.csrf',csrfToken);serverState=await apiRequest('/bootstrap'); }
-  catch { document.body.innerHTML='<main class="page-not-found"><strong>Bağlantı kurulamadı</strong><h2>Yönetim servisine ulaşılamıyor</h2><p>Bu site bulut API adresine bağlanamadı. Biraz sonra yeniden dene veya destek ekibine bildir.</p></main>';return; }
+  try { if(hosted){session=await apiRequest('/session');}else{const response=await fetch(`${apiBase}/api/session`,{credentials:'include'});if(!response.ok){location.href=loginUrl;return;}session=await response.json();}csrfToken=session.csrf||'';sessionStorage.setItem('uniak.csrf',csrfToken);serverState=await apiRequest('/bootstrap'); }
+  catch { document.body.innerHTML='<main class="page-not-found"><strong>ÜniAK bağlantısı kurulamadı</strong><h2>Veritabanı erişimi sağlanamadı</h2><p>Sayfayı yenile. Sorun sürerse Supabase URL ve publishable key ayarlarını kontrol et.</p></main>';return; }
   window.UNIAK_API=apiRequest;window.UNIAK_USER=session.user;window.UNIAK_CSRF=csrfToken;
   const { provinces, commissions } = window.UNIAK_DATA;
   const seededProvinceMetrics=provinces.map(p=>({...p}));
