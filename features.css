@@ -93,3 +93,20 @@
   }
   .app-shell .stats-grid{gap:8px}
 }
+
+/* Refined sign-in layout for narrow phone and preview panels. */
+.auth-art .eyebrow{color:#bce5d9}
+@media(max-width:760px){
+  .auth-art h1{font-size:clamp(26px,7vw,29px);line-height:1.14;letter-spacing:-.45px;margin:9px 0 7px}
+  .auth-art p{max-width:360px;font-size:12px;line-height:1.55;margin:0}
+}
+@media(max-width:560px){
+  .auth-layout{width:100%;overflow:hidden}
+  .auth-art{min-height:350px;padding:18px 16px 124px}
+  .auth-panel{padding:14px 12px calc(18px + env(safe-area-inset-bottom))}
+  .auth-card{padding:22px 17px;border-radius:16px}
+  .auth-card h2{font-size:20px;line-height:1.25}
+  .auth-image-pair{left:12px;right:12px;gap:8px}
+  .auth-image-card{grid-template-rows:74px auto;min-width:0}
+  .auth-image-card figcaption{font-size:9px;white-space:nowrap}
+}
