@@ -48,6 +48,29 @@
       if (error) throw new Error('Kullanıcı adı veya şifre hatalı.');
       return rpc('/session');
     }
+    if (method === 'POST' && route === '/access-requests') {
+      const bytes = new Uint8Array(32);
+      crypto.getRandomValues(bytes);
+      const requestToken = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      const application = await rpc('/access-requests', 'POST', { ...payload, requestToken });
+      if (application.ignored) return application;
+      const email = String(payload.email || '').trim().toLowerCase();
+      const { data, error } = await client.auth.signUp({
+        email,
+        password: String(payload.password || ''),
+        options: { data: { access_request_token: requestToken } },
+      });
+      if (error) {
+        await rpc('/access-requests/cancel', 'POST', { requestToken }).catch(() => {});
+        fail(error);
+      }
+      if (data.session) {
+        await client.auth.signOut();
+      }
+      return { ok: true, signupPending: !data.session, message: data.session
+        ? 'Başvurun alındı. Sistem yöneticisi onaylayınca belirlediğin şifreyle giriş yapabilirsin.'
+        : 'Başvurun alındı. E-posta onayı hâlâ açıksa giriş için önce Supabase e-posta onayını kapatmak gerekir.' };
+    }
     if (method === 'POST' && route === '/setup') {
       const { data, error } = await client.auth.signUp({
         email: String(payload.email || '').trim().toLowerCase(),

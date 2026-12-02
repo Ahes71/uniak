@@ -6,6 +6,8 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS auth_user_id uuid UNIQUE REFERENCES auth.users(id) ON DELETE SET NULL;
 ALTER TABLE public.users ALTER COLUMN password_hash SET DEFAULT '';
+ALTER TABLE public.account_requests ADD COLUMN IF NOT EXISTS auth_user_id uuid UNIQUE REFERENCES auth.users(id) ON DELETE SET NULL;
+ALTER TABLE public.account_requests ADD COLUMN IF NOT EXISTS request_token_hash text UNIQUE;
 
 CREATE OR REPLACE FUNCTION public.uniak_current_user_id()
 RETURNS bigint LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,auth AS $$
@@ -62,7 +64,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.uniak_auth_user_created()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,auth,extensions AS $$
-DECLARE meta jsonb:=COALESCE(NEW.raw_user_meta_data,'{}'::jsonb); token text; setup_hash text; invite public.invite_tokens%ROWTYPE;
+DECLARE meta jsonb:=COALESCE(NEW.raw_user_meta_data,'{}'::jsonb); token text; setup_hash text; invite public.invite_tokens%ROWTYPE; request_row public.account_requests%ROWTYPE;
         profile public.users%ROWTYPE; unit_id bigint;
 BEGIN
   token:=COALESCE(meta->>'setup_token','');
@@ -91,6 +93,16 @@ BEGIN
     UPDATE public.invite_tokens SET used_at=extract(epoch FROM now())::bigint WHERE token_hash=invite.token_hash;
     RETURN NEW;
   END IF;
+  token:=COALESCE(meta->>'access_request_token','');
+  IF token<>'' THEN
+    SELECT * INTO request_row FROM public.account_requests
+      WHERE request_token_hash=encode(digest(token,'sha256'),'hex') AND status='pending'
+        AND auth_user_id IS NULL AND lower(email)=lower(NEW.email)
+        AND created_at>now()-interval '30 minutes' FOR UPDATE;
+    IF request_row.id IS NULL THEN RAISE EXCEPTION 'Başvuru kaydı doğrulanamadı.'; END IF;
+    UPDATE public.account_requests SET auth_user_id=NEW.id,request_token_hash=NULL WHERE id=request_row.id;
+    RETURN NEW;
+  END IF;
   RAISE EXCEPTION 'Bu e-posta için geçerli yönetici kurulumu veya hesap daveti bulunamadı.';
 END $$;
 
@@ -115,16 +127,54 @@ BEGIN
     RETURN jsonb_build_object('units',COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',kind,'name',name) ORDER BY kind,name) FROM public.org_units WHERE kind IN ('province','commission','general')),'[]'::jsonb));
   END IF;
   IF p_method='POST' AND path='/access-requests' THEN
-    IF COALESCE(payload->>'website','')<>'' THEN RETURN jsonb_build_object('ok',true,'message','Başvurun Genel Merkeze iletildi.'); END IF;
+    IF COALESCE(payload->>'website','')<>'' THEN RETURN jsonb_build_object('ok',true,'ignored',true,'message','Başvurun alındı.'); END IF;
     IF payload->>'role' NOT IN ('province_president','commission_president','team_member','read_only') THEN RAISE EXCEPTION 'Başvurulan görev geçersiz.'; END IF;
     IF length(COALESCE(payload->>'username','')) NOT BETWEEN 3 AND 40 OR COALESCE(payload->>'username','') !~ '^[A-Za-z0-9_.-]+$' THEN RAISE EXCEPTION 'Kullanıcı adı 3–40 karakter olmalı.'; END IF;
     IF COALESCE(payload->>'phone','')='' THEN RAISE EXCEPTION 'Başvuru için telefon numarası zorunludur.'; END IF;
-    INSERT INTO public.account_requests(id,full_name,username,email,phone,role,unit_name,message)
-    VALUES (encode(gen_random_bytes(18),'hex'),left(payload->>'name',100),left(payload->>'username',40),lower(payload->>'email'),left(payload->>'phone',32),payload->>'role',left(payload->>'unit',100),left(COALESCE(payload->>'message',''),500));
-    RETURN jsonb_build_object('ok',true,'message','Başvurun Genel Merkeze iletildi. Onaylanırsa davet bağlantısı Genel Merkez tarafından iletilir.');
+    IF length(COALESCE(payload->>'requestToken',''))<32 THEN RAISE EXCEPTION 'Başvuru güvenlik anahtarı eksik.'; END IF;
+    IF length(COALESCE(payload->>'password',''))<12 THEN RAISE EXCEPTION 'Şifre en az 12 karakter olmalı.'; END IF;
+    IF EXISTS(SELECT 1 FROM auth.users WHERE lower(email)=lower(payload->>'email')) THEN RAISE EXCEPTION 'Bu e-posta ile bir hesap veya başvuru zaten var.'; END IF;
+    IF EXISTS(SELECT 1 FROM public.users WHERE lower(username)=lower(payload->>'username') OR lower(email)=lower(payload->>'email')) THEN RAISE EXCEPTION 'Bu kullanıcı adı veya e-posta kullanılıyor.'; END IF;
+    IF EXISTS(SELECT 1 FROM public.account_requests WHERE status='pending' AND (lower(username)=lower(payload->>'username') OR lower(email)=lower(payload->>'email'))) THEN RAISE EXCEPTION 'Bu kullanıcı adı veya e-posta için bekleyen başvuru var.'; END IF;
+    INSERT INTO public.account_requests(id,full_name,username,email,phone,role,unit_name,message,request_token_hash)
+    VALUES (encode(gen_random_bytes(18),'hex'),left(payload->>'name',100),left(payload->>'username',40),lower(payload->>'email'),left(payload->>'phone',32),payload->>'role',left(payload->>'unit',100),left(COALESCE(payload->>'message',''),500),encode(digest(payload->>'requestToken','sha256'),'hex'));
+    RETURN jsonb_build_object('ok',true,'message','Başvurun alındı. Sistem yöneticisi onaylayınca belirlediğin şifreyle giriş yapabilirsin.');
+  END IF;
+
+  IF p_method='POST' AND path='/access-requests/cancel' THEN
+    DELETE FROM public.account_requests WHERE request_token_hash=encode(digest(COALESCE(payload->>'requestToken',''),'sha256'),'hex') AND status='pending' AND auth_user_id IS NULL;
+    RETURN jsonb_build_object('ok',true);
   END IF;
 
   IF uid IS NULL THEN RAISE EXCEPTION 'Oturum açman gerekiyor.'; END IF;
+
+  IF p_method='POST' AND path LIKE '/access-requests/%/review' THEN
+    IF NOT public.uniak_is_root(uid) THEN RAISE EXCEPTION 'Hesap başvurularını yalnızca sistem yöneticisi inceleyebilir.'; END IF;
+    event_id:=split_part(path,'/',3);
+    SELECT * INTO item FROM public.account_requests WHERE id=event_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Bekleyen hesap başvurusu bulunamadı.'; END IF;
+    IF item.status<>'pending' THEN RAISE EXCEPTION 'Bu hesap başvurusu daha önce sonuçlandırılmış.'; END IF;
+    IF item.auth_user_id IS NOT NULL THEN
+      SELECT id INTO unit_id FROM public.org_units WHERE name=item.unit_name LIMIT 1;
+      IF unit_id IS NULL THEN RAISE EXCEPTION 'Başvurudaki görev alanı bulunamadı.'; END IF;
+      INSERT INTO public.users(auth_user_id,full_name,username,email,password_hash,role,org_unit_id,status,phone)
+      VALUES(item.auth_user_id,item.full_name,item.username,lower(item.email),'',item.role,unit_id,'active',item.phone)
+      RETURNING id INTO target_id;
+      UPDATE public.account_requests SET status='approved',review_note='',reviewed_by=uid,user_id=target_id,reviewed_at=now() WHERE id=item.id;
+      RETURN jsonb_build_object('ok',true,'decision','approved','accountActivated',true);
+    ELSE
+      -- Older requests were submitted before applicants could set a password.
+      SELECT id INTO unit_id FROM public.org_units WHERE name=item.unit_name LIMIT 1;
+      IF unit_id IS NULL THEN RAISE EXCEPTION 'Başvurudaki görev alanı bulunamadı.'; END IF;
+      INSERT INTO public.users(full_name,username,email,password_hash,role,org_unit_id,status,phone)
+      VALUES(item.full_name,item.username,lower(item.email),'',item.role,unit_id,'invited',item.phone)
+      RETURNING id INTO target_id;
+      token:=encode(gen_random_bytes(32),'hex');
+      INSERT INTO public.invite_tokens(token_hash,user_id,expires_at) VALUES(encode(digest(token,'sha256'),'hex'),target_id,extract(epoch FROM now())::bigint+604800);
+      UPDATE public.account_requests SET status='approved',review_note='',reviewed_by=uid,user_id=target_id,reviewed_at=now() WHERE id=item.id;
+      RETURN jsonb_build_object('ok',true,'decision','approved','inviteUrl','/giris.html?invite='||token);
+    END IF;
+  END IF;
 
   IF p_method='GET' AND path='/permissions' THEN
     IF NOT public.uniak_is_root(uid) THEN RAISE EXCEPTION 'Bu yönetim alanı yalnızca sistem yöneticisine açıktır.'; END IF;
