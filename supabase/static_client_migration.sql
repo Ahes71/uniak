@@ -52,7 +52,7 @@ RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
 $$;
 
 CREATE OR REPLACE FUNCTION public.uniak_invite_details(p_token text)
-RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,extensions AS $$
   SELECT jsonb_build_object('email',u.email,'name',u.full_name)
   FROM public.invite_tokens i JOIN public.users u ON u.id=i.user_id
   WHERE i.token_hash=encode(digest(p_token,'sha256'),'hex') AND i.used_at IS NULL
