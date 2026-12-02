@@ -1,8 +1,4 @@
  (async () => {
-  if (location.protocol === 'file:') {
-    document.body.innerHTML = '<main class="page-not-found"><strong>Yayın bağlantısını kullan</strong><h2>Panel bulut üzerinden açılır.</h2><p>ÜniAK yönetim merkezine Render adresinden gir. Dosyayı bilgisayardan doğrudan açmak oturum bağlantısını kurmaz.</p></main>';
-    return;
-  }
   let csrfToken='';
   const requestedPage=location.pathname.toLowerCase().endsWith('/admin.html')?'admin.html':'index.html';
   const loginUrl=`./giris.html?next=${encodeURIComponent(requestedPage)}`;
