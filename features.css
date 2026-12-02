@@ -78,3 +78,18 @@
 @media(max-width:360px){.auth-art h1{font-size:28px}.auth-image-pair{left:10px;right:10px;gap:6px}.auth-image-card{padding:5px}.auth-image-card figcaption{font-size:8px}}
 @media(max-width:760px){.main-area{min-width:0}.app-shell .content{max-width:100%;overflow-x:hidden}.app-shell .weekly-highlight .rank-list{grid-template-columns:repeat(2,minmax(0,1fr))}.app-shell .page-head h1{font-size:24px}.app-shell .panel-head{gap:10px;align-items:flex-start}}
 @media(max-width:560px){.app-shell .weekly-highlight .rank-list{grid-template-columns:minmax(0,1fr)}.app-shell .weekly-highlight .rank-row{min-height:48px}.app-shell .score-card .score-big{font-size:30px}.app-shell .activity-row{flex-wrap:wrap;gap:9px}.app-shell .activity-copy{min-width:calc(100% - 34px);flex:1}.app-shell .activity-points{margin-left:34px}.app-shell .activity-row>.button{margin-left:34px}}
+
+/* Keep phone layouts in one clear vertical column. */
+@media(max-width:560px){
+  .app-shell .stats-grid,
+  .app-shell .grid-cards,
+  .app-shell .score-grid,
+  .app-shell .admin-shortcuts,
+  .app-shell .admin-status-grid,
+  .app-shell .permission-grid,
+  .app-shell .collab-list,
+  .app-shell .dashboard-grid{
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+  .app-shell .stats-grid{gap:8px}
+}
