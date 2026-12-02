@@ -18,6 +18,7 @@
   const hasPermission=permission=>isRootAdmin||currentPermissions.has(permission);
   const canCreateCalendarEvent=()=>session.user.unitKind!=='province'&&session.user.role!=='province_president'&&hasPermission('events.create');
   const canAccessAdmin=isRootAdmin;
+  document.querySelectorAll('.root-admin-link').forEach(link=>{link.hidden=!isRootAdmin;});
   if(requestedPage==='admin.html'&&!canAccessAdmin){location.replace('./index.html#genel');return;}
   let adminUsers=[];
   if(hasPermission('users.view'))try{adminUsers=(await apiRequest('/users')).users||[];}catch(err){console.error(err);}
