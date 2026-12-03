@@ -2,8 +2,13 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#087f68" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#087f68" media="(max-width: 800px)" />
+  <meta name="theme-color" content="#ffffff" media="(min-width: 801px)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="description" content="ÜniAK teşkilat ve Kampüse Hoş Geldin yönetim paneli" />
   <title>ÜniAK Yönetim Merkezi</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,8 +34,8 @@
         <a href="./duyurular.html" class="nav-link"><span class="nav-icon">◉</span> Duyurular</a>
         <a href="#ekip" data-view="ekip" class="nav-link"><span class="nav-icon">♧</span> Teşkilat &amp; Hesaplar</a>
       </nav>
-      <div class="nav-label second-label">YÖNETİM</div>
-      <nav class="main-nav"><a href="#ayarlar" data-view="ayarlar" class="nav-link"><span class="nav-icon">⚙</span> Sistem Ayarları</a><a href="./admin.html#yonetim" class="nav-link root-admin-link" hidden><span class="nav-icon">♙</span> Başvurular &amp; Yönetim</a></nav>
+      <div class="nav-label second-label" data-admin-only hidden>YÖNETİM</div>
+      <nav class="main-nav" data-admin-only hidden><a href="#ayarlar" data-view="ayarlar" class="nav-link" data-admin-only hidden><span class="nav-icon">⚙</span> Sistem Ayarları</a><a href="./admin.html#yonetim" class="nav-link root-admin-link" data-admin-only hidden><span class="nav-icon">♙</span> Başvurular &amp; Yönetim</a></nav>
       <div class="sidebar-spacer"></div>
       <div class="sidebar-help"><div class="help-icon">✦</div><b>Birlikte daha güçlüyüz.</b><p>ÜniAK'ın her köşesinden güzel haberler burada.</p><a href="./destek.html" class="help-link">Destek merkezine git <span>↗</span></a></div>
       <button class="profile" id="profileBtn"><span class="avatar avatar-orange">ÜA</span><span class="profile-text"><b>Başkan hesabı</b><small>Önizleme rolü</small></span><span class="dots">···</span></button>

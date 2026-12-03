@@ -66,6 +66,11 @@ class PostgresCursor:
     def __init__(self, cursor): self.cursor = cursor; self._lastrowid = None
     def execute(self, query, params=()):
         query = query.replace('?', '%s').replace(' COLLATE NOCASE', '')
+        # Keep the one SQLite replace operation used by account setup working
+        # with the same upsert semantics on hosted PostgreSQL.
+        if re.match(r'\s*INSERT\s+OR\s+REPLACE\s+INTO\s+system_settings\b', query, flags=re.I):
+            query = re.sub(r'INSERT\s+OR\s+REPLACE\s+INTO', 'INSERT INTO', query, count=1, flags=re.I)
+            query = query.rstrip().rstrip(';') + ' ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=CURRENT_TIMESTAMP'
         query = re.sub(r'\b(email|username)\s*=\s*%s', r'lower(\1)=lower(%s)', query, flags=re.I)
         if re.match(r'\s*INSERT\s+INTO\s+users\b', query, flags=re.I) and ' RETURNING ' not in query.upper():
             query = query.rstrip().rstrip(';') + ' RETURNING id'
@@ -125,7 +130,15 @@ def load_seed() -> dict:
 def init_db() -> None:
     if DATABASE_URL:
         with connect() as db:
-            db.execute('SELECT 1')
+            missing = db.execute("""SELECT name FROM (VALUES
+                ('org_units'),('users'),('role_permissions'),('system_settings'),('sessions'),('invite_tokens'),
+                ('events'),('event_responses'),('announcements'),('activities'),('activity_reviews'),
+                ('notifications'),('support_tickets'),('support_messages'),('audit_log'),('login_attempts'),
+                ('account_requests'),('province_collaborations'),('province_collaboration_replies')
+            ) AS required(name) WHERE to_regclass('public.' || name) IS NULL ORDER BY name""").fetchall()
+            if missing:
+                names = ', '.join(row['name'] for row in missing)
+                raise RuntimeError(f"Supabase şeması eksik ({names}). supabase/hosted_postgres.sql dosyasını SQL Editor'da çalıştırıp sunucuyu yeniden başlat.")
         return
     DATA_DIR.mkdir(exist_ok=True)
     with connect() as db:
@@ -449,6 +462,28 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError(f'{network} gönderi veya profil bağlantısını gir.')
         return urllib.parse.urlunsplit((url.scheme,url.netloc,url.path.rstrip('/'),'',''))
 
+    def clean_linkedin_link(self,value)->str:
+        raw=clean_text(value or '',500,False)
+        if not raw:return ''
+        try:url=urllib.parse.urlsplit(raw)
+        except ValueError:raise ValueError('Geçerli bir LinkedIn bağlantısı gir.')
+        if url.scheme!='https' or (url.hostname or '').lower() not in {'linkedin.com','www.linkedin.com'} or url.username or url.password or not url.path.strip('/'):
+            raise ValueError('LinkedIn bağlantısı https://www.linkedin.com alan adından olmalı.')
+        return urllib.parse.urlunsplit((url.scheme,url.netloc,url.path.rstrip('/'),'',''))
+
+    def update_profile(self,user,data):
+        name=clean_text(data.get('name',user.get('full_name')),100)
+        phone=self.clean_phone(data.get('phone',user.get('phone','')))
+        instagram=self.clean_social_link(data.get('instagram',user.get('instagram','')),'instagram')
+        x_profile=self.clean_social_link(data.get('x',user.get('x_profile','')),'x')
+        linkedin=self.clean_linkedin_link(data.get('linkedin',user.get('linkedin','')))
+        with connect() as db:
+            db.execute("UPDATE users SET full_name=?,phone=?,instagram=?,x_profile=?,linkedin=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                       (name,phone,instagram,x_profile,linkedin,user['id']))
+            self.audit(db,user['id'],'update','profile',user['id'])
+            row=db.execute("SELECT u.id,u.full_name,u.username,u.email,u.role,u.status,u.org_unit_id,o.name AS unit_name,o.kind AS unit_kind,u.instagram,u.x_profile,u.linkedin,u.phone FROM users u LEFT JOIN org_units o ON o.id=u.org_unit_id WHERE u.id=?",(user['id'],)).fetchone()
+        self.json_response(200,{'ok':True,'user':self.public_user(dict(row))})
+
     def update_contact(self,user,uid,data):
         if not self.has_permission(user,'contacts.manage'):
             self.json_response(403,{'error':'Telefon numarası düzenleme yetkin yok.'});return
@@ -514,7 +549,7 @@ class Handler(BaseHTTPRequestHandler):
         with connect() as db:
             provinces = [dict(r) for r in db.execute("SELECT id,name,region,unit_type FROM org_units WHERE kind='province' ORDER BY name COLLATE NOCASE").fetchall()]
             member_rows = db.execute('''SELECT u.id,u.full_name,u.email,u.role,u.org_unit_id,u.status,u.instagram,u.x_profile,u.linkedin,u.phone,o.name AS unit
-                FROM users u LEFT JOIN org_units o ON o.id=u.org_unit_id WHERE u.status IN ('active','invited') ORDER BY o.name,u.full_name''').fetchall()
+                FROM users u LEFT JOIN org_units o ON o.id=u.org_unit_id WHERE u.status IN ('active','invited') AND (? OR u.org_unit_id=? OR u.id=?) ORDER BY o.name,u.full_name''',(self.is_root_admin(user) or (self.has_permission(user,'users.view') and user.get('role') not in ('province_president','commission_president','team_member','read_only')),user.get('org_unit_id'),user['id'])).fetchall()
             members=[]
             for m in member_rows:
                 members.append({'id':str(m['id']),'name':m['full_name'],'role':{'system_admin':'Sistem Yöneticisi','general_president':'Genel Başkan','province_president':'İl Başkanı','commission_president':'Komisyon Başkanı','team_member':'Ekip Üyesi','read_only':'Salt Okunur','support_agent':'Destek Sorumlusu'}.get(m['role'],m['role']),
@@ -693,9 +728,15 @@ class Handler(BaseHTTPRequestHandler):
             self.list_tickets(user);return
         if path=='/api/users':
             if not self.has_permission(user,'users.view'):self.json_response(403,{'error':'Hesap listesini görüntüleme yetkin yok.'});return
+            global_scope=self.is_root_admin(user) or user.get('role') not in ('province_president','commission_president','team_member','read_only')
             with connect() as db:
-                rows=db.execute('''SELECT u.id,u.full_name,u.username,u.email,u.role,u.status,u.instagram,u.x_profile,u.linkedin,u.phone,o.name AS unit
-                    FROM users u LEFT JOIN org_units o ON o.id=u.org_unit_id ORDER BY o.name,u.full_name''').fetchall()
+                query='''SELECT u.id,u.full_name,u.username,u.email,u.role,u.status,u.instagram,u.x_profile,u.linkedin,u.phone,o.name AS unit
+                    FROM users u LEFT JOIN org_units o ON o.id=u.org_unit_id'''
+                if not global_scope:
+                    query+=' WHERE u.org_unit_id=? OR u.id=?'
+                    rows=db.execute(query+' ORDER BY o.name,u.full_name',(user.get('org_unit_id'),user['id'])).fetchall()
+                else:
+                    rows=db.execute(query+' ORDER BY o.name,u.full_name').fetchall()
             users=[dict(r) for r in rows]
             if not self.has_permission(user,'contacts.view'):
                 for row in users:row.pop('phone',None)
@@ -712,9 +753,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self.has_permission(user,'users.view'):self.json_response(403,{'error':'Hesapları görüntüleme yetkin yok.'});return
             uid=path.rsplit('/',1)[-1]
             with connect() as db:
-                row=db.execute('''SELECT u.id,u.full_name,u.username,u.email,u.role,u.status,u.instagram,u.x_profile,u.linkedin,u.phone,o.name AS unit
+                row=db.execute('''SELECT u.id,u.full_name,u.username,u.email,u.role,u.status,u.org_unit_id,u.instagram,u.x_profile,u.linkedin,u.phone,o.name AS unit
                     FROM users u LEFT JOIN org_units o ON o.id=u.org_unit_id WHERE u.id=?''',(uid,)).fetchone()
-            if not row:self.json_response(404,{'error':'Hesap bulunamadı.'});return
+            if not row or (user.get('role') in ('province_president','commission_president','team_member','read_only') and row['org_unit_id']!=user.get('org_unit_id') and str(row['id'])!=str(user['id'])):
+                self.json_response(404,{'error':'Hesap bulunamadı.'});return
             payload=dict(row)
             if not self.has_permission(user,'contacts.view'):payload.pop('phone',None)
             self.json_response(200,{'user':payload});return
@@ -737,6 +779,7 @@ class Handler(BaseHTTPRequestHandler):
             user=self.require_user(csrf=True)
             if not user:return
             if path=='/api/logout' and method=='POST': self.logout();return
+            if path=='/api/profile' and method=='PATCH': self.update_profile(user,data);return
             if path=='/api/province-collaborations' and method=='POST': self.create_province_collaboration(user,data);return
             if path.startswith('/api/province-collaborations/') and path.endswith('/replies') and method=='POST': self.reply_province_collaboration(user,path.split('/')[-2],data);return
             if path.startswith('/api/province-collaborations/') and method=='PATCH': self.update_province_collaboration(user,path.rsplit('/',1)[-1],data);return
@@ -934,6 +977,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 unit=db.execute("SELECT * FROM org_units WHERE name=? AND kind IN ('general','province','commission') ORDER BY CASE kind WHEN 'general' THEN 0 WHEN 'province' THEN 1 ELSE 2 END LIMIT 1",(unit_name,)).fetchone()
             if not unit:raise ValueError('Görev birimi bulunamadı.')
+            if not self.is_root_admin(user) and user.get('role') in ('province_president','commission_president','team_member','read_only') and unit['id']!=user.get('org_unit_id'):
+                self.json_response(403,{'error':'Yalnızca kendi organizasyon birimine hesap davet edebilirsin.'});return
             if role in ('general_president','province_president','commission_president') and db.execute("SELECT 1 FROM users WHERE org_unit_id=? AND role=? AND status!='disabled'",(unit['id'],role)).fetchone():
                 raise ValueError('Bu görev alanında zaten bir başkan hesabı var.')
             invitation=secrets.token_urlsafe(32)
@@ -990,6 +1035,8 @@ class Handler(BaseHTTPRequestHandler):
         with connect() as db:
             current=db.execute('SELECT id,org_unit_id,role,phone FROM users WHERE id=?',(uid,)).fetchone()
             if not current:self.json_response(404,{'error':'Hesap bulunamadı.'});return
+            if not self.is_root_admin(user) and user.get('role') in ('province_president','commission_president','team_member','read_only') and current['org_unit_id']!=user.get('org_unit_id'):
+                self.json_response(404,{'error':'Hesap bulunamadı.'});return
             if self.is_root_admin({'id':uid}):self.json_response(403,{'error':'Sistem yöneticisi hesabının görevi buradan değiştirilemez.'});return
             if current['role']=='system_admin':self.json_response(403,{'error':'Sistem yöneticisi hesabı değiştirilemez.'});return
             if current['role']=='general_president' and not self.is_root_admin(user):
@@ -1002,6 +1049,8 @@ class Handler(BaseHTTPRequestHandler):
             if expected:unit=db.execute('SELECT id FROM org_units WHERE name=? AND kind=?',(unit_name,expected)).fetchone()
             else:unit=db.execute("SELECT id FROM org_units WHERE name=? AND kind IN ('general','province','commission') ORDER BY CASE kind WHEN 'general' THEN 0 WHEN 'province' THEN 1 ELSE 2 END LIMIT 1",(unit_name,)).fetchone()
             if not unit:raise ValueError('Görev birimi bu görev türüyle eşleşmiyor.')
+            if not self.is_root_admin(user) and user.get('role') in ('province_president','commission_president','team_member','read_only') and unit['id']!=user.get('org_unit_id'):
+                self.json_response(403,{'error':'Yalnızca kendi organizasyon birimin içindeki hesapları yönetebilirsin.'});return
             if role in ('general_president','province_president','commission_president') and db.execute("SELECT 1 FROM users WHERE org_unit_id=? AND role=? AND status!='disabled' AND id!=?",(unit['id'],role,uid)).fetchone():
                 raise ValueError('Bu görev alanında zaten aktif bir başkan hesabı var.')
             if current['role'] in ('general_president','province_president','commission_president') and (current['role']!=role or current['org_unit_id']!=unit['id']):

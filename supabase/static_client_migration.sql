@@ -187,13 +187,84 @@ BEGIN
 
   IF p_method='GET' AND path='/users' THEN
     IF NOT public.uniak_has_permission('users.view') THEN RAISE EXCEPTION 'Hesap listesini görüntüleme yetkin yok.'; END IF;
-    RETURN jsonb_build_object('users',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',x.id,'full_name',x.full_name,'username',x.username,'email',x.email,'role',x.role,'status',x.status,'instagram',x.instagram,'x_profile',x.x_profile,'linkedin',x.linkedin,'unit',x.unit_name) || CASE WHEN public.uniak_has_permission('contacts.view') THEN jsonb_build_object('phone',x.phone) ELSE '{}'::jsonb END ORDER BY x.unit_name,x.full_name) FROM (SELECT u.*,o.name unit_name FROM public.users u LEFT JOIN public.org_units o ON o.id=u.org_unit_id) x),'[]'::jsonb));
+    RETURN jsonb_build_object('users',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',x.id,'full_name',x.full_name,'username',x.username,'email',x.email,'role',x.role,'status',x.status,'instagram',x.instagram,'x_profile',x.x_profile,'linkedin',x.linkedin,'unit',x.unit_name) || CASE WHEN public.uniak_has_permission('contacts.view') THEN jsonb_build_object('phone',x.phone) ELSE '{}'::jsonb END ORDER BY x.unit_name,x.full_name) FROM (SELECT u.*,o.name unit_name FROM public.users u LEFT JOIN public.org_units o ON o.id=u.org_unit_id WHERE (public.uniak_is_root(uid) OR (public.uniak_has_permission('users.view') AND u.role NOT IN ('province_president','commission_president','team_member','read_only')) OR u.org_unit_id= (SELECT org_unit_id FROM public.users WHERE id=uid) OR u.id=uid)) x),'[]'::jsonb));
+  END IF;
+
+  -- Hosted account invitation route: previously /users POST fell through as unimplemented.
+  IF p_method='POST' AND path='/users' THEN
+    IF NOT public.uniak_has_permission('users.invite') THEN RAISE EXCEPTION 'Üye davet etme yetkin yok.'; END IF;
+    IF length(COALESCE(payload->>'name','')) NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'Ad soyad zorunludur.'; END IF;
+    IF length(COALESCE(payload->>'username','')) NOT BETWEEN 3 AND 40 OR COALESCE(payload->>'username','') !~ '^[A-Za-z0-9_.-]+$' THEN RAISE EXCEPTION 'Kullanıcı adı 3–40 karakter olmalı.'; END IF;
+    IF COALESCE(payload->>'email','') !~* '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' THEN RAISE EXCEPTION 'Geçerli bir e-posta adresi gir.'; END IF;
+    IF payload->>'role' NOT IN ('general_president','province_president','commission_president','team_member','read_only','support_agent') THEN RAISE EXCEPTION 'Görev seçimi geçersiz.'; END IF;
+    IF payload->>'role'='general_president' AND NOT public.uniak_is_root(uid) THEN RAISE EXCEPTION 'Genel Başkan hesabını yalnızca sistem yöneticisi oluşturabilir.'; END IF;
+    IF NOT public.uniak_is_root(uid) AND EXISTS(SELECT 1 FROM public.role_permissions rp WHERE rp.role=payload->>'role' AND NOT EXISTS(SELECT 1 FROM public.role_permissions mine WHERE mine.role=u.role AND mine.permission=rp.permission)) THEN RAISE EXCEPTION 'Kendi yetki düzeyini aşan bir göreve hesap davet edemezsin.'; END IF;
+    SELECT id INTO unit_id FROM public.org_units WHERE name=left(payload->>'unit',100)
+      AND (CASE payload->>'role' WHEN 'province_president' THEN kind='province' WHEN 'commission_president' THEN kind='commission' WHEN 'general_president' THEN kind='general' ELSE kind IN ('general','province','commission') END)
+      ORDER BY CASE kind WHEN 'general' THEN 0 WHEN 'province' THEN 1 ELSE 2 END LIMIT 1;
+    IF unit_id IS NULL THEN RAISE EXCEPTION 'Görev birimi bulunamadı.'; END IF;
+    IF NOT public.uniak_is_root(uid) AND u.role IN ('province_president','commission_president','team_member','read_only') AND unit_id<>u.org_unit_id THEN RAISE EXCEPTION 'Yalnızca kendi organizasyon birimine hesap davet edebilirsin.'; END IF;
+    IF EXISTS(SELECT 1 FROM public.users WHERE lower(username)=lower(payload->>'username') OR lower(email)=lower(payload->>'email')) THEN RAISE EXCEPTION 'Bu kullanıcı adı veya e-posta zaten kullanılıyor.'; END IF;
+    IF payload->>'role' IN ('general_president','province_president','commission_president') AND EXISTS(SELECT 1 FROM public.users WHERE org_unit_id=unit_id AND role=payload->>'role' AND status<>'disabled') THEN RAISE EXCEPTION 'Bu görev alanında zaten bir başkan hesabı var.'; END IF;
+    token:=encode(gen_random_bytes(32),'hex');
+    INSERT INTO public.users(full_name,username,email,password_hash,role,org_unit_id,status,instagram,x_profile,linkedin,phone)
+    VALUES(left(payload->>'name',100),left(payload->>'username',40),lower(payload->>'email'),'',payload->>'role',unit_id,'invited',left(COALESCE(payload->>'instagram',''),500),left(COALESCE(payload->>'x',''),500),left(COALESCE(payload->>'linkedin',''),500),CASE WHEN public.uniak_has_permission('contacts.manage') THEN left(COALESCE(payload->>'phone',''),32) ELSE '' END)
+    RETURNING id INTO target_id;
+    INSERT INTO public.invite_tokens(token_hash,user_id,expires_at) VALUES(encode(digest(token,'sha256'),'hex'),target_id,extract(epoch FROM now())::bigint+604800);
+    IF payload->>'role' IN ('general_president','province_president','commission_president') THEN UPDATE public.org_units SET leader_user_id=target_id WHERE id=unit_id; END IF;
+    INSERT INTO public.audit_log(actor_id,action,entity_type,entity_id) VALUES(uid,'create_invite','user',target_id::text);
+    RETURN jsonb_build_object('id',target_id,'inviteToken',token,'inviteUrl','/giris.html?invite='||token,'expiresInDays',7);
+  END IF;
+
+  -- Self-service profile update deliberately excludes role, status, permissions and org_unit_id.
+  IF p_method='PATCH' AND path='/profile' THEN
+    IF length(COALESCE(payload->>'name',u.full_name)) NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'Ad soyad zorunludur.'; END IF;
+    IF COALESCE(payload->>'phone','')<>'' AND payload->>'phone' !~ '^[0-9+() .-]{7,32}$' THEN RAISE EXCEPTION 'Telefon numarasını kontrol et.'; END IF;
+    IF COALESCE(payload->>'instagram','')<>'' AND payload->>'instagram' !~* '^https://(www\.)?instagram\.com/[^[:space:]]+$' THEN RAISE EXCEPTION 'Geçerli Instagram profil bağlantısı gir.'; END IF;
+    IF COALESCE(payload->>'x','')<>'' AND payload->>'x' !~* '^https://(www\.)?(x\.com|twitter\.com)/[^[:space:]]+$' THEN RAISE EXCEPTION 'Geçerli X profil bağlantısı gir.'; END IF;
+    IF COALESCE(payload->>'linkedin','')<>'' AND payload->>'linkedin' !~* '^https://(www\.)?linkedin\.com/[^[:space:]]+$' THEN RAISE EXCEPTION 'Geçerli LinkedIn profil bağlantısı gir.'; END IF;
+    UPDATE public.users SET full_name=left(COALESCE(payload->>'name',u.full_name),100),phone=left(COALESCE(payload->>'phone',''),32),instagram=left(COALESCE(payload->>'instagram',''),500),x_profile=left(COALESCE(payload->>'x',''),500),linkedin=left(COALESCE(payload->>'linkedin',''),500),updated_at=now() WHERE id=uid;
+    INSERT INTO public.audit_log(actor_id,action,entity_type,entity_id) VALUES(uid,'update','profile',uid::text);
+    SELECT * INTO u FROM public.users WHERE id=uid;
+    RETURN jsonb_build_object('ok',true,'user',jsonb_build_object('id',u.id,'name',u.full_name,'username',u.username,'email',u.email,'role',u.role,'unit',COALESCE((SELECT name FROM public.org_units WHERE id=u.org_unit_id),'Genel Merkez'),'unitKind',(SELECT kind FROM public.org_units WHERE id=u.org_unit_id),'instagram',u.instagram,'x',u.x_profile,'linkedin',u.linkedin,'phone',u.phone,'isRootAdmin',public.uniak_is_root(uid)));
+  END IF;
+
+  IF p_method='PATCH' AND path LIKE '/users/%' THEN
+    IF NOT public.uniak_has_permission('users.manage') THEN RAISE EXCEPTION 'Hesap düzenleme yetkin yok.'; END IF;
+    target_id:=split_part(path,'/',3)::bigint;
+    SELECT * INTO item FROM public.users WHERE id=target_id FOR UPDATE;
+    IF NOT FOUND OR (NOT public.uniak_is_root(uid) AND u.role IN ('province_president','commission_president','team_member','read_only') AND item.org_unit_id<>u.org_unit_id) THEN RAISE EXCEPTION 'Hesap bulunamadı.'; END IF;
+    IF public.uniak_is_root(target_id) OR item.role='system_admin' THEN RAISE EXCEPTION 'Sistem yöneticisi hesabı değiştirilemez.'; END IF;
+    IF item.role='general_president' AND NOT public.uniak_is_root(uid) THEN RAISE EXCEPTION 'Genel Başkan hesabını yalnızca sistem yöneticisi yönetebilir.'; END IF;
+    IF payload->>'role' NOT IN ('general_president','province_president','commission_president','team_member','read_only','support_agent') OR payload->>'status' NOT IN ('active','invited','disabled') THEN RAISE EXCEPTION 'Görev veya hesap durumu geçersiz.'; END IF;
+    IF target_id=uid AND (payload->>'role' IS DISTINCT FROM item.role OR payload->>'status'<>'active') THEN RAISE EXCEPTION 'Kendi rolünü veya hesap durumunu değiştiremezsin.'; END IF;
+    IF payload->>'role'='general_president' AND NOT public.uniak_is_root(uid) THEN RAISE EXCEPTION 'Genel Başkan görevini yalnızca sistem yöneticisi atayabilir.'; END IF;
+    IF NOT public.uniak_is_root(uid) AND EXISTS(SELECT 1 FROM public.role_permissions rp WHERE rp.role=payload->>'role' AND NOT EXISTS(SELECT 1 FROM public.role_permissions mine WHERE mine.role=u.role AND mine.permission=rp.permission)) THEN RAISE EXCEPTION 'Kendi yetki düzeyini aşan göreve hesap atayamazsın.'; END IF;
+    SELECT id INTO unit_id FROM public.org_units WHERE name=left(payload->>'unit',100)
+      AND (CASE payload->>'role' WHEN 'province_president' THEN kind='province' WHEN 'commission_president' THEN kind='commission' WHEN 'general_president' THEN kind='general' ELSE kind IN ('general','province','commission') END) LIMIT 1;
+    IF unit_id IS NULL THEN RAISE EXCEPTION 'Görev birimi bu görev türüyle eşleşmiyor.'; END IF;
+    IF NOT public.uniak_is_root(uid) AND u.role IN ('province_president','commission_president','team_member','read_only') AND unit_id<>u.org_unit_id THEN RAISE EXCEPTION 'Yalnızca kendi organizasyon birimin içindeki hesapları yönetebilirsin.'; END IF;
+    IF payload->>'role' IN ('general_president','province_president','commission_president') AND EXISTS(SELECT 1 FROM public.users WHERE org_unit_id=unit_id AND role=payload->>'role' AND status<>'disabled' AND id<>target_id) THEN RAISE EXCEPTION 'Bu görev alanında zaten bir başkan hesabı var.'; END IF;
+    IF EXISTS(SELECT 1 FROM public.users WHERE id<>target_id AND lower(username)=lower(payload->>'username')) THEN RAISE EXCEPTION 'Kullanıcı adı zaten kullanılıyor.'; END IF;
+    IF EXISTS(SELECT 1 FROM public.users WHERE id<>target_id AND lower(email)=lower(payload->>'email')) THEN RAISE EXCEPTION 'E-posta zaten kullanılıyor.'; END IF;
+    UPDATE public.users SET full_name=left(payload->>'name',100),username=left(payload->>'username',40),email=lower(payload->>'email'),role=payload->>'role',org_unit_id=unit_id,status=payload->>'status',
+      instagram=left(COALESCE(payload->>'instagram',''),500),x_profile=left(COALESCE(payload->>'x',''),500),linkedin=left(COALESCE(payload->>'linkedin',''),500),
+      phone=CASE WHEN public.uniak_has_permission('contacts.manage') THEN left(COALESCE(payload->>'phone',''),32) ELSE phone END,updated_at=now() WHERE id=target_id;
+    IF payload->>'status' IN ('disabled','invited') THEN DELETE FROM public.sessions WHERE user_id=target_id; END IF;
+    token:=NULL;
+    IF payload->>'status'='invited' THEN
+      UPDATE public.invite_tokens SET used_at=extract(epoch FROM now())::bigint WHERE user_id=target_id AND used_at IS NULL;
+      token:=encode(gen_random_bytes(32),'hex');
+      INSERT INTO public.invite_tokens(token_hash,user_id,expires_at) VALUES(encode(digest(token,'sha256'),'hex'),target_id,extract(epoch FROM now())::bigint+604800);
+    END IF;
+    INSERT INTO public.audit_log(actor_id,action,entity_type,entity_id) VALUES(uid,'update','user',target_id::text);
+    RETURN jsonb_build_object('ok',true,'inviteUrl',CASE WHEN token IS NULL THEN NULL ELSE '/giris.html?invite='||token END);
   END IF;
 
   IF p_method='GET' AND path LIKE '/users/%' THEN
     IF NOT public.uniak_has_permission('users.view') THEN RAISE EXCEPTION 'Hesapları görüntüleme yetkin yok.'; END IF;
     SELECT x.*,o.name AS unit_name INTO item FROM public.users x LEFT JOIN public.org_units o ON o.id=x.org_unit_id WHERE x.id=split_part(path,'/',3)::bigint;
-    IF NOT FOUND THEN RAISE EXCEPTION 'Hesap bulunamadı.'; END IF;
+    IF NOT FOUND OR (NOT public.uniak_is_root(uid) AND u.role IN ('province_president','commission_president','team_member','read_only') AND item.org_unit_id<>u.org_unit_id AND item.id<>uid) THEN RAISE EXCEPTION 'Hesap bulunamadı.'; END IF;
     RETURN jsonb_build_object('user',jsonb_build_object('id',item.id,'full_name',item.full_name,'username',item.username,'email',item.email,'role',item.role,'status',item.status,'instagram',item.instagram,'x_profile',item.x_profile,'linkedin',item.linkedin,'unit',item.unit_name) || CASE WHEN public.uniak_has_permission('contacts.view') THEN jsonb_build_object('phone',item.phone) ELSE '{}'::jsonb END);
   END IF;
 
@@ -342,7 +413,7 @@ BEGIN
       WHERE o.kind='province'),
     'commissions',(SELECT COALESCE(jsonb_agg(name ORDER BY name),'[]'::jsonb) FROM public.org_units WHERE kind='commission'),
     'members',(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',x.id::text,'name',x.full_name,'role',CASE x.role WHEN 'system_admin' THEN 'Sistem Yöneticisi' WHEN 'general_president' THEN 'Genel Başkan' WHEN 'province_president' THEN 'İl Başkanı' WHEN 'commission_president' THEN 'Komisyon Başkanı' WHEN 'team_member' THEN 'Ekip Üyesi' WHEN 'read_only' THEN 'Salt Okunur' ELSE 'Destek Sorumlusu' END,'unit',COALESCE(x.unit_name,'Genel Merkez'),'accountStatus',CASE x.status WHEN 'active' THEN 'Hesap aktif' ELSE 'Davet bekliyor' END,'instagram',x.instagram,'x',x.x_profile,'linkedin',x.linkedin) || CASE WHEN public.uniak_has_permission('users.view') OR x.id=p_uid THEN jsonb_build_object('email',x.email) ELSE '{}'::jsonb END || CASE WHEN public.uniak_has_permission('contacts.view') OR x.id=p_uid THEN jsonb_build_object('phone',x.phone) ELSE '{}'::jsonb END ORDER BY x.unit_name,x.full_name),'[]'::jsonb)
-      FROM (SELECT m.*,o.name unit_name FROM public.users m LEFT JOIN public.org_units o ON o.id=m.org_unit_id WHERE m.status IN ('active','invited')) x),
+      FROM (SELECT m.*,o.name unit_name FROM public.users m LEFT JOIN public.org_units o ON o.id=m.org_unit_id WHERE m.status IN ('active','invited') AND ((public.uniak_is_root(p_uid) OR (public.uniak_has_permission('users.view') AND u.role NOT IN ('province_president','commission_president','team_member','read_only'))) OR m.org_unit_id=u.org_unit_id OR m.id=p_uid)) x),
     'events',(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',e.id,'title',e.title,'category',e.category,'date',e.starts_at,'venue',e.venue,'region',e.audience,'description',e.description,'capacity',COALESCE(e.capacity,0),'organizer',COALESCE(NULLIF(e.organizer,''),o.name,'ÜniAK'),'attendees',COALESCE(r.yes_count,0),'declines',COALESCE(r.no_count,0),'response',mine.response,'example',false,'status',e.status,'ownerId',e.created_by) ORDER BY e.starts_at),'[]'::jsonb)
       FROM public.events e LEFT JOIN public.org_units o ON o.id=e.organizer_unit_id
       LEFT JOIN (SELECT event_id,count(*) FILTER(WHERE response='yes') yes_count,count(*) FILTER(WHERE response='no') no_count FROM public.event_responses GROUP BY event_id) r ON r.event_id=e.id

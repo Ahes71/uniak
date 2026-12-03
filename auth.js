@@ -6,7 +6,21 @@
   const apiBase=String(window.UNIAK_CONFIG?.apiBase||'').replace(/\/$/,'');
   let accessOptions=null, showingRequest=false;
   const show=(message,good=false)=>{notice.textContent=message||'';notice.className=`form-message ${good?'success':''}`;};
-  async function request(path,payload){if(window.UNIAK_CONFIG?.mode==='supabase')return window.UNIAK_SUPABASE_API.request(`/${path}`,{method:'POST',body:JSON.stringify(payload)});const response=await fetch(`${apiBase}/api/${path}`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.error||'İstek tamamlanamadı.');return body;}
+  async function request(path,payload){
+    const submit=form?.querySelector('button[type="submit"],button:not([type])');
+    const originalLabel=submit?.textContent;
+    if(submit){submit.disabled=true;submit.setAttribute('aria-busy','true');submit.setAttribute('aria-live','polite');}
+    try{
+      if(window.UNIAK_CONFIG?.mode==='supabase')
+        return await window.UNIAK_SUPABASE_API.request(`/${path}`,{method:'POST',body:JSON.stringify(payload)});
+      const response=await fetch(`${apiBase}/api/${path}`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const body=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(body.error||'İstek tamamlanamadı.');
+      return body;
+    } finally {
+      if(submit?.isConnected){submit.disabled=false;submit.removeAttribute('aria-busy');submit.removeAttribute('aria-live');if(originalLabel)submit.textContent=originalLabel;}
+    }
+  }
   async function get(path){if(window.UNIAK_CONFIG?.mode==='supabase')return window.UNIAK_SUPABASE_API.request(`/${path}`);const response=await fetch(`${apiBase}/api/${path}`);const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.error||'İstek tamamlanamadı.');return body;}
   function setFoot(mode){
     if(!foot)return;

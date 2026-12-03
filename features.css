@@ -79,55 +79,740 @@
 @media(max-width:760px){.main-area{min-width:0}.app-shell .content{max-width:100%;overflow-x:hidden}.app-shell .weekly-highlight .rank-list{grid-template-columns:repeat(2,minmax(0,1fr))}.app-shell .page-head h1{font-size:24px}.app-shell .panel-head{gap:10px;align-items:flex-start}}
 @media(max-width:560px){.app-shell .weekly-highlight .rank-list{grid-template-columns:minmax(0,1fr)}.app-shell .weekly-highlight .rank-row{min-height:48px}.app-shell .score-card .score-big{font-size:30px}.app-shell .activity-row{flex-wrap:wrap;gap:9px}.app-shell .activity-copy{min-width:calc(100% - 34px);flex:1}.app-shell .activity-points{margin-left:34px}.app-shell .activity-row>.button{margin-left:34px}}
 
-/* Keep phone layouts in one clear vertical column. */
-@media(max-width:560px){
-  .app-shell .stats-grid,
-  .app-shell .grid-cards,
-  .app-shell .score-grid,
-  .app-shell .admin-shortcuts,
-  .app-shell .admin-status-grid,
-  .app-shell .permission-grid,
-  .app-shell .collab-list,
-  .app-shell .dashboard-grid{
-    grid-template-columns:minmax(0,1fr)!important;
+/* Phone chrome uses the same ÜniAK green as the status bar, including the notch. */
+@media(max-width:800px){
+  .topbar{height:calc(58px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);background:#087f68;border-bottom-color:transparent;color:#fff}
+  .breadcrumb,.breadcrumb span{color:rgba(255,255,255,.74)}
+  .breadcrumb b{color:#fff}
+  .mobile-menu{color:#fff}
+  .topbar .icon-button{color:#fff;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.28)}
+  .topbar .today{color:rgba(255,255,255,.8)}
+  .topbar .notification i{border-color:#087f68}
+  .sidebar{z-index:6;padding-top:calc(22px + env(safe-area-inset-top));padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  body.nav-open{overflow:hidden}
+  body.nav-open::before{content:'';position:fixed;inset:0;background:rgba(12,32,27,.48);z-index:4}
+  .auth-art{padding-top:calc(24px + env(safe-area-inset-top))}
+  .auth-panel{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
+
+
+/* ÜniAK responsive polish: iOS safe areas, consistent symbol rendering and motion. */
+:root {
+  color-scheme: light;
+  -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
+}
+html {
+  min-width: 320px;
+  min-height: 100%;
+  overflow-x: clip;
+  scroll-behavior: smooth;
+}
+body {
+  min-width: 320px;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea {
+  font: inherit;
+}
+.org-icon,
+.stat-icon,
+.campaign-badge,
+.icon-button,
+.mobile-menu,
+.rank-no,
+.team-avatar,
+.member-avatar {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-variant-emoji: emoji;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+}
+img, svg, video, canvas {
+  max-width: 100%;
+}
+button, a, input, select, textarea {
+  touch-action: manipulation;
+}
+:focus-visible {
+  outline: 3px solid rgba(8, 127, 104, .32);
+  outline-offset: 3px;
+}
+
+/* Animated login welcome panel. Existing ÜniAK artwork and colors remain intact. */
+.auth-art {
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 12% 18%, rgba(255,255,255,.13), transparent 34%),
+    radial-gradient(ellipse at 88% 78%, rgba(3,58,47,.28), transparent 38%),
+    linear-gradient(145deg, #087f68 0%, #086855 62%, #075a4a 100%);
+}
+.auth-art::before,
+.auth-art::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 50%;
+}
+.auth-art::before {
+  width: 390px;
+  height: 390px;
+  right: -150px;
+  top: 10%;
+  box-shadow: 0 0 0 24px rgba(255,255,255,.035),
+              0 0 0 52px rgba(255,255,255,.025);
+  animation: authOrbit 24s linear infinite;
+}
+.auth-art::after {
+  width: 210px;
+  height: 210px;
+  left: -110px;
+  bottom: 8%;
+  box-shadow: 0 0 0 18px rgba(255,255,255,.035);
+  animation: authOrbit 30s linear infinite reverse;
+}
+.auth-brand,
+.auth-art > div,
+.auth-image-card {
+  animation: authEnter .65s cubic-bezier(.2,.75,.25,1) both;
+}
+.auth-art > div { animation-delay: .08s; }
+.auth-image-card:nth-child(2) { animation-delay: .16s; }
+.auth-image-card {
+  transition: transform .25s ease, box-shadow .25s ease;
+}
+.auth-image-card:hover {
+  transform: translateY(-4px) rotate(-.5deg);
+  box-shadow: 0 18px 36px rgba(0,40,30,.22);
+}
+.auth-card {
+  animation: authCardIn .55s cubic-bezier(.2,.75,.25,1) both;
+}
+.auth-card .pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 27px;
+  letter-spacing: .07em;
+}
+.auth-form .field input,
+.auth-form .field select,
+.auth-form .field textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 10px;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.auth-form .field input:focus,
+.auth-form .field select:focus,
+.auth-form .field textarea:focus {
+  border-color: #087f68;
+  box-shadow: 0 0 0 3px rgba(8,127,104,.12);
+  outline: none;
+}
+.auth-form .button {
+  position: relative;
+  overflow: hidden;
+  min-height: 46px;
+  border-radius: 10px;
+  transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
+}
+.auth-form .button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(8,127,104,.18);
+}
+.auth-form .button:active { transform: translateY(0) scale(.99); }
+.auth-form .button[aria-busy="true"] {
+  opacity: .82;
+  cursor: progress;
+}
+.auth-form .button[aria-busy="true"]::after {
+  content: "";
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-left: 9px;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: authSpin .7s linear infinite;
+}
+.form-message:not(:empty) {
+  animation: authMessageIn .2s ease both;
+  overflow-wrap: anywhere;
+}
+.auth-foot a { padding: 5px 2px; }
+@keyframes authEnter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes authCardIn {
+  from { opacity: 0; transform: translateY(16px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes authOrbit {
+  to { transform: rotate(360deg); }
+}
+@keyframes authSpin {
+  to { transform: rotate(360deg); }
+}
+@keyframes authMessageIn {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* iPhone notch/home-indicator and narrow-screen fixes. */
+@supports (height: 100svh) {
+  .auth-page, .auth-layout { min-height: 100svh; }
+}
+@supports (padding: max(0px)) {
+  .auth-panel {
+    padding-left: max(24px, env(safe-area-inset-left));
+    padding-right: max(24px, env(safe-area-inset-right));
   }
-  .app-shell .stats-grid{gap:8px}
+}
+@media (max-width: 760px) {
+  .auth-layout { min-height: 100svh; }
+  .auth-art {
+    min-height: 0;
+    padding-top: calc(22px + env(safe-area-inset-top));
+    padding-bottom: 142px;
+  }
+  .auth-panel { align-items: start; }
+  .auth-card { margin: 0 auto; }
+  .site-top {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+  .page-wrap {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+}
+@media (max-width: 560px) {
+  .auth-art { min-height: 365px; }
+  .auth-panel {
+    padding-top: 16px;
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+  .auth-card {
+    width: 100%;
+    max-width: 460px;
+    padding: 23px 18px;
+    border-radius: 16px;
+  }
+  .auth-form .field { min-width: 0; }
+  .auth-form .form-row { grid-template-columns: minmax(0,1fr); }
+  .auth-image-pair { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .auth-image-card { min-width: 0; }
+  .auth-image-card figcaption { overflow-wrap: anywhere; }
+  .site-nav {
+    min-width: 0;
+    max-width: calc(100vw - 130px);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .site-nav::-webkit-scrollbar { display: none; }
+  .site-nav a { white-space: nowrap; }
+  .data-table { min-width: 560px; }
+  .overflow-table { max-width: 100%; overscroll-behavior-x: contain; }
+}
+@media (max-width: 360px) {
+  .auth-art h1 { font-size: 26px; }
+  .auth-card { padding: 20px 15px; }
+  .auth-image-card figcaption { font-size: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
-/* Refined sign-in layout for narrow phone and preview panels. */
-.auth-art .eyebrow{color:#bce5d9}
-@media(max-width:760px){
-  .auth-art h1{font-size:clamp(26px,7vw,29px);line-height:1.14;letter-spacing:-.45px;margin:9px 0 7px}
-  .auth-art p{max-width:360px;font-size:12px;line-height:1.55;margin:0}
+
+/* ÜniAK sign-in: full brand-green canvas, centered authentication card,
+   campaign artwork presented beneath the card on desktop and mobile. */
+.auth-page {
+  min-height: 100svh;
+  background: #087f68;
+  background-image:
+    radial-gradient(ellipse at 12% 12%, rgba(255,255,255,.13), transparent 32%),
+    radial-gradient(ellipse at 88% 88%, rgba(0,55,43,.20), transparent 38%),
+    linear-gradient(145deg, #087f68 0%, #08715e 58%, #075b4b 100%);
 }
-@media(max-width:560px){
-  .auth-layout{display:flex;flex-direction:column;width:100%;overflow:hidden}
-  .auth-panel{order:1}
-  .auth-art{order:0}
-  .auth-art{min-height:0;padding:18px 16px 22px}
-  .auth-panel{padding:14px 12px calc(18px + env(safe-area-inset-bottom))}
-  .auth-card{padding:22px 17px;border-radius:16px}
-  .auth-card h2{font-size:20px;line-height:1.25}
-  .auth-image-pair{order:2;position:static;width:100%;margin:0;padding:12px 12px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(145deg,#087f68,#086855);gap:8px}
-  .auth-image-card{grid-template-rows:74px auto;min-width:0}
-  .auth-image-card figcaption{font-size:9px;white-space:nowrap}
+.auth-layout {
+  width: 100%;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: max(26px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom));
+}
+.auth-panel {
+  order: 1;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.auth-card {
+  width: min(440px, 100%);
+  padding: clamp(24px, 4vw, 36px);
+  border: 1px solid rgba(255,255,255,.7);
+  border-radius: 20px;
+  box-shadow: 0 24px 70px rgba(0,35,27,.25);
+}
+.auth-card h2 { font-size: clamp(21px, 3vw, 25px); }
+.auth-art {
+  order: 2;
+  width: min(920px, 100%);
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.25fr);
+  align-items: center;
+  gap: 18px 28px;
+  background: transparent;
+  overflow: visible;
+  text-align: left;
+}
+.auth-art::before, .auth-art::after { opacity: .28; }
+.auth-brand { grid-column: 1; grid-row: 1; }
+.auth-art > div:not(.auth-image-pair) { grid-column: 1; grid-row: 2; }
+.auth-art h1 { font-size: clamp(22px, 3vw, 31px); margin: 8px 0; }
+.auth-art p { margin: 0; max-width: 390px; }
+.auth-image-pair {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 100%;
+  max-width: 560px;
+  justify-self: end;
+}
+.auth-image-card {
+  background: #fff;
+  border-color: rgba(255,255,255,.7);
 }
 
-/* Keep every written part above the campaign photos on phone screens. */
-@media(min-width:761px){
-  .auth-layout{grid-template-columns:1.05fr .95fr;grid-template-rows:minmax(0,1fr) auto;background:linear-gradient(90deg,#087f68 0%,#086855 52.5%,#f5f8f6 52.5%,#f5f8f6 100%)}
-  .auth-art{grid-column:1;grid-row:1;background:transparent;min-height:0}
-  .auth-panel{grid-column:2;grid-row:1 / span 2}
-  .auth-image-pair{grid-column:1;grid-row:2;position:static;justify-self:center;align-self:end;width:min(510px,calc(52.5vw - 16vw));margin:0 auto 22px}
+/* Prefer text presentation for interface glyphs so mobile platforms do not
+   unexpectedly turn navigation/control symbols into colorful emoji. */
+.org-icon, .stat-icon, .campaign-badge, .icon-button, .mobile-menu,
+.rank-no, .team-avatar, .member-avatar, .nav-icon, .help-icon,
+.chevron, .dots, .open-arrow, .hero-star {
+  font-family: "Segoe UI Symbol", "Arial Unicode MS", Arial, sans-serif;
+  font-variant-emoji: text;
 }
-@media(max-width:760px){
-  .auth-layout{display:flex;flex-direction:column;background:#f5f8f6;overflow:hidden}
-  .auth-art{order:0;min-height:0;padding:20px 7vw 22px;gap:22px;justify-content:flex-start;background:linear-gradient(145deg,#087f68,#086855)}
-  .auth-panel{order:1;width:100%;padding:16px 14px;background:#f5f8f6}
-  .auth-image-pair{order:2;position:static;width:100%;margin:0;padding:12px 14px 20px;background:linear-gradient(145deg,#087f68,#086855);gap:10px}
+
+/* Keep campaign photos below the centered sign-in card at every breakpoint. */
+.auth-art {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
 }
-@media(max-width:560px){
-  .auth-art{padding:18px 16px 20px;gap:18px}
-  .auth-panel{padding:14px 12px calc(18px + env(safe-area-inset-bottom))}
-  .auth-image-pair{padding:12px 12px calc(18px + env(safe-area-inset-bottom));gap:8px}
+.auth-brand { align-self: center; }
+.auth-art > div:not(.auth-image-pair) { text-align: center; }
+.auth-art h1 { margin: 6px 0; }
+.auth-image-pair {
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  width: min(560px,100%);
+  max-width: 560px;
+  margin: 2px auto 0;
+}
+
+/* ==========================================
+   ÜNİAK MOBİL GİRİŞ TASARIMI
+   Yeşil arka plan - ortada giriş - altta fotoğraflar
+========================================== */
+
+@media screen and (max-width: 700px) {
+
+  html,
+  body.auth-page {
+    width: 100% !important;
+    min-height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #087f68 !important;
+    background-image: linear-gradient(
+      145deg,
+      #087f68 0%,
+      #086855 55%,
+      #064f43 100%
+    ) !important;
+    overflow-x: hidden !important;
+  }
+
+  body.auth-page {
+    min-height: 100svh !important;
+  }
+
+  /* Ana ekran */
+  body.auth-page .auth-layout {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto 1fr auto !important;
+    align-items: center !important;
+    justify-items: center !important;
+    gap: 12px !important;
+
+    width: 100% !important;
+    min-height: 100svh !important;
+    margin: 0 !important;
+
+    padding:
+      calc(20px + env(safe-area-inset-top))
+      15px
+      calc(15px + env(safe-area-inset-bottom)) !important;
+
+    background: transparent !important;
+  }
+
+  /* ÜST BÖLÜM: LOGO VE BAŞLIK */
+  body.auth-page .auth-art {
+    grid-row: 1 !important;
+
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 18px !important;
+
+    background: transparent !important;
+    text-align: left !important;
+  }
+
+  body.auth-page .auth-brand {
+    display: flex !important;
+    align-items: center !important;
+    margin: 0 !important;
+  }
+
+  body.auth-page .auth-art h1 {
+    color: #ffffff !important;
+    font-size: clamp(25px, 7vw, 32px) !important;
+    line-height: 1.15 !important;
+    margin: 0 0 10px !important;
+  }
+
+  body.auth-page .auth-art p,
+  body.auth-page .auth-art .eyebrow {
+    color: #ffffff !important;
+  }
+
+  body.auth-page .auth-art > div {
+    width: 100% !important;
+    text-align: left !important;
+  }
+
+  /* PANELİ GRID AKIŞINA DAHİL ET */
+  body.auth-page .auth-panel {
+    display: contents !important;
+  }
+
+  /* ORTA BÖLÜM: GİRİŞ KARTI */
+  body.auth-page .auth-card {
+    grid-row: 2 !important;
+    align-self: center !important;
+    justify-self: center !important;
+
+    display: block !important;
+    position: relative !important;
+
+    width: 100% !important;
+    max-width: 440px !important;
+    margin: 0 !important;
+    padding: 25px 20px !important;
+
+    background: #ffffff !important;
+    border-radius: 18px !important;
+    box-shadow: 0 15px 45px rgba(0, 35, 25, .22) !important;
+  }
+
+  /* ALT BÖLÜM: KAMPANYA FOTOĞRAFLARI */
+  body.auth-page .auth-image-pair {
+    grid-row: 3 !important;
+    align-self: end !important;
+    justify-self: center !important;
+
+    position: static !important;
+    inset: auto !important;
+
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+
+    width: 100% !important;
+    max-width: 440px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 10px !important;
+
+    background: transparent !important;
+  }
+
+  body.auth-page .auth-image-card {
+    display: grid !important;
+    grid-template-rows: 85px auto !important;
+
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 8px !important;
+
+    background: #ffffff !important;
+    border-radius: 12px !important;
+    overflow: hidden !important;
+  }
+
+  body.auth-page .auth-image-card img {
+    position: static !important;
+    display: block !important;
+
+    width: 100% !important;
+    height: 85px !important;
+    max-height: 85px !important;
+
+    object-fit: contain !important;
+    opacity: 1 !important;
+  }
+
+  body.auth-page .auth-image-card figcaption {
+    color: #087f68 !important;
+    font-size: 10px !important;
+    text-align: center !important;
+    overflow-wrap: anywhere !important;
+  }
+}
+
+/* Çok küçük telefonlar */
+@media screen and (max-width: 360px) {
+  body.auth-page .auth-layout {
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+  }
+
+  body.auth-page .auth-card {
+    padding: 20px 15px !important;
+  }
+
+  body.auth-page .auth-image-pair {
+    gap: 7px !important;
+  }
+}
+
+
+/* ÜNİAK GİRİŞ SAYFASI - MOBİL SON DÜZEN */
+@media (max-width: 760px) {
+  body.auth-page {
+    min-height: 100svh !important;
+    background: linear-gradient(145deg, #087f68, #086855 60%, #064f43) !important;
+  }
+
+  body.auth-page .auth-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    align-items: center !important;
+    gap: 14px !important;
+    width: 100% !important;
+    min-height: 100svh !important;
+    padding: calc(20px + env(safe-area-inset-top)) 14px
+             calc(16px + env(safe-area-inset-bottom)) !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 1. Logo ve başlık */
+  body.auth-page .auth-art {
+    order: 1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    gap: 16px !important;
+    background: transparent !important;
+    text-align: left !important;
+  }
+
+  body.auth-page .auth-brand {
+    align-self: flex-start !important;
+  }
+
+  body.auth-page .auth-art h1,
+  body.auth-page .auth-art p,
+  body.auth-page .auth-art .eyebrow {
+    color: #fff !important;
+  }
+
+  /* 2. Giriş kartı ve kampanya görsellerinin bulunduğu panel */
+  body.auth-page .auth-panel {
+    order: 2 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 12px !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+  }
+
+  body.auth-page .auth-card {
+    order: 1 !important;
+    width: 100% !important;
+    max-width: 440px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    background: #fff !important;
+  }
+
+  /* 3. Görseller kartın altında */
+  body.auth-page .auth-image-pair {
+    order: 2 !important;
+    position: static !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    width: 100% !important;
+    max-width: 440px !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    gap: 10px !important;
+  }
+
+  body.auth-page .auth-image-card {
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 7px !important;
+    background: #fff !important;
+  }
+
+  body.auth-page .auth-image-pair img {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    height: 78px !important;
+    max-height: 78px !important;
+    object-fit: contain !important;
+    opacity: 1 !important;
+  }
+
+  body.auth-page .auth-image-card figcaption {
+    color: #087f68 !important;
+    font-size: 9px !important;
+    text-align: center !important;
+  }
+}
+
+
+/* =========================================================
+   MOBIL GIRIS SIRASI - SON VE TEK YETKILI DUZENLEME
+   Mobilde: tanitim -> giris karti -> kampanya fotograflari
+   Masaustu kurallarina dokunmaz.
+========================================================= */
+@media screen and (max-width: 760px) {
+  body.auth-page .auth-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 18px !important;
+    width: 100% !important;
+    min-height: 100svh !important;
+    height: auto !important;
+    padding: calc(22px + env(safe-area-inset-top)) 14px calc(22px + env(safe-area-inset-bottom)) !important;
+    box-sizing: border-box !important;
+  }
+
+  body.auth-page .auth-art {
+    order: 1 !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    gap: 14px !important;
+    text-align: left !important;
+  }
+
+  body.auth-page .auth-art > div {
+    width: 100% !important;
+    text-align: left !important;
+  }
+
+  body.auth-page .auth-panel {
+    order: 2 !important;
+    display: flex !important;
+    flex: 0 0 auto !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 14px !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.auth-page .auth-card {
+    order: 1 !important;
+    position: relative !important;
+    align-self: stretch !important;
+    width: 100% !important;
+    max-width: 440px !important;
+    margin: 0 auto !important;
+    box-sizing: border-box !important;
+  }
+
+  body.auth-page .auth-image-pair {
+    order: 2 !important;
+    position: static !important;
+    inset: auto !important;
+    display: grid !important;
+    flex: 0 0 auto !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    width: 100% !important;
+    max-width: 440px !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+  }
+
+  body.auth-page .auth-image-card {
+    min-width: 0 !important;
+    margin: 0 !important;
+  }
+
+  body.auth-page .auth-image-pair img {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    object-fit: contain !important;
+    opacity: 1 !important;
+  }
 }

@@ -64,9 +64,7 @@
         await rpc('/access-requests/cancel', 'POST', { requestToken }).catch(() => {});
         fail(error);
       }
-      if (data.session) {
-        await client.auth.signOut();
-      }
+      if (data.session) await client.auth.signOut();
       return { ok: true, signupPending: !data.session, message: data.session
         ? 'Başvurun alındı. Sistem yöneticisi onaylayınca belirlediğin şifreyle giriş yapabilirsin.'
         : 'Başvurun alındı. E-posta onayı hâlâ açıksa giriş için önce Supabase e-posta onayını kapatmak gerekir.' };

@@ -1,13 +1,199 @@
+
 <!doctype html>
 <html lang="tr">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#087f68"><title>Giriş · ÜniAK Yönetim Merkezi</title>
-  <link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./pages.css"><link rel="stylesheet" href="./features.css">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#087f68">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Giriş · ÜniAK Yönetim Merkezi</title>
+  <link rel="stylesheet" href="./style.css?v=20261203-dom-order-final">
+  <link rel="stylesheet" href="./pages.css?v=20261203-dom-order-final">
+  <link rel="stylesheet" href="./features.css?v=20261203-dom-order-final">
+  <style id="uniak-login-layout-final">
+    /* Tek kaynaklı yerleşim: tanıtım -> giriş kartı -> kampanya fotoğrafları.
+       Üç bölüm artık auth-layout altında kardeş eleman; JS veya eski CSS bunları
+       farklı bir kapsayıcı içinde yeniden sıralayamaz. */
+    body.auth-page .auth-layout {
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: center !important;
+      justify-content: flex-start !important;
+      gap: 18px !important;
+      width: 100% !important;
+      min-height: 100vh !important;
+      min-height: 100svh !important;
+      height: auto !important;
+      padding: max(22px, env(safe-area-inset-top)) 18px max(22px, env(safe-area-inset-bottom)) !important;
+      box-sizing: border-box !important;
+    }
+    body.auth-page .auth-art {
+      order: 1 !important;
+      flex: 0 0 auto !important;
+      width: min(920px, 100%) !important;
+      min-height: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: flex-start !important;
+      justify-content: flex-start !important;
+      gap: 14px !important;
+      text-align: left !important;
+      background: transparent !important;
+    }
+    body.auth-page .auth-art > div { width: 100% !important; text-align: left !important; }
+    body.auth-page .auth-panel {
+      order: 2 !important;
+      display: flex !important;
+      flex: 0 0 auto !important;
+      flex-direction: column !important;
+      align-items: center !important;
+      justify-content: flex-start !important;
+      width: 100% !important;
+      min-height: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: transparent !important;
+    }
+    body.auth-page .auth-card {
+      order: 1 !important;
+      position: relative !important;
+      width: min(440px, 100%) !important;
+      max-width: 440px !important;
+      margin: 0 auto !important;
+      box-sizing: border-box !important;
+    }
+    body.auth-page .auth-image-pair {
+      order: 3 !important;
+      position: static !important;
+      inset: auto !important;
+      display: grid !important;
+      flex: 0 0 auto !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 10px !important;
+      width: min(560px, 100%) !important;
+      max-width: 560px !important;
+      margin: 0 auto !important;
+      padding: 0 !important;
+    }
+    body.auth-page .auth-image-card { min-width: 0 !important; margin: 0 !important; }
+    body.auth-page .auth-image-pair img {
+      position: static !important;
+      display: block !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      object-fit: contain !important;
+      opacity: 1 !important;
+    }
+    /* Giriş sayfasında yükleme animasyonlarının konumda sıçrama oluşturmasını önle. */
+    body.auth-page .auth-brand,
+    body.auth-page .auth-art > div,
+    body.auth-page .auth-card,
+    body.auth-page .auth-image-card {
+      animation: none !important;
+      transform: none !important;
+    }
+    @media screen and (max-width: 760px) {
+      body.auth-page .auth-layout {
+        align-items: stretch !important;
+        gap: 18px !important;
+        padding: calc(22px + env(safe-area-inset-top)) 14px calc(22px + env(safe-area-inset-bottom)) !important;
+      }
+      body.auth-page .auth-art { width: 100% !important; }
+      body.auth-page .auth-art h1 {
+        color: #fff !important;
+        font-size: clamp(25px, 7vw, 32px) !important;
+        line-height: 1.15 !important;
+        margin: 0 0 10px !important;
+      }
+      body.auth-page .auth-art p,
+      body.auth-page .auth-art .eyebrow { color: #fff !important; }
+      body.auth-page .auth-panel { align-items: center !important; gap: 0 !important; }
+      body.auth-page .auth-card {
+        width: 100% !important;
+        max-width: 440px !important;
+        padding: 23px 18px !important;
+        border-radius: 16px !important;
+      }
+      body.auth-page .auth-image-pair { width: 100% !important; max-width: 440px !important; }
+      body.auth-page .auth-image-card {
+        display: grid !important;
+        grid-template-rows: 78px auto !important;
+        padding: 7px !important;
+        gap: 5px !important;
+        background: #fff !important;
+      }
+      body.auth-page .auth-image-pair img { height: 78px !important; max-height: 78px !important; }
+      body.auth-page .auth-image-card figcaption { color: #087f68 !important; font-size: 9px !important; text-align: center !important; }
+    }
+    @media screen and (max-width: 360px) {
+      body.auth-page .auth-layout { padding-left: 10px !important; padding-right: 10px !important; }
+      body.auth-page .auth-card { padding: 20px 15px !important; }
+      body.auth-page .auth-image-pair { gap: 7px !important; }
+    }
+  </style>
 </head>
 <body class="auth-page">
-  <main class="auth-layout"><section class="auth-art"><a href="./giris.html" class="auth-brand"><img src="./assets/uniak-logo.jpeg" alt="ÜniAK"><span><b>ÜniAK</b><small>YÖNETİM MERKEZİ</small></span></a><div><span class="eyebrow">ÜNİAK · 2026</span><h1>Birlikte daha güçlü,<br>kampüste daha görünür.</h1><p>Teşkilatınızı, etkinliklerinizi ve ekip çalışmalarınızı tek merkezden güvenle yönetin.</p></div></section>
-    <section class="auth-panel"><div class="auth-card"><span class="pill" id="authMode">GÜVENLİ GİRİŞ</span><h2 id="authTitle">Yönetim paneline giriş yap</h2><p id="authDescription">ÜniAK hesabınla devam et.</p><div id="authNotice" class="form-message" role="status"></div><form id="authForm" class="auth-form"></form><p class="auth-foot" id="authFoot"><span id="authFootText">ÜniAK hesabın yok mu?</span> <a href="#request" id="authFootLink">Hesap aç</a></p></div></section>
-    <div class="auth-image-pair" aria-label="ÜniAK kampanya görselleri"><figure class="auth-image-card"><img class="auth-campaign" src="./assets/kampuse-hosgeldin.jpeg" alt="Kampüse Hoş Geldin kampanya görseli"><figcaption>Kampüse Hoş Geldin · 2026</figcaption></figure><figure class="auth-image-card"><img class="auth-first-stop" src="./assets/ilk-durak.jpeg" alt="İlk Durak ÜniAK kampanya görseli"><figcaption>İlk Durak ÜniAK</figcaption></figure></div>
-  </main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.min.js"></script><script src="./config.js"></script><script src="./supabase-api.js"></script><script src="./auth.js"></script>
-</body></html>
+
+<main class="auth-layout">
+
+  <!-- ÜST: LOGO VE TANITIM -->
+  <section class="auth-art">
+    <a href="./giris.html" class="auth-brand">
+      <img src="./assets/uniak-logo.jpeg" alt="ÜniAK">
+      <span>
+        <b>ÜniAK</b>
+        <small>YÖNETİM MERKEZİ</small>
+      </span>
+    </a>
+
+    <div>
+      <span class="eyebrow">ÜNİAK · 2026</span>
+      <h1>Birlikte daha güçlü,<br>kampüste daha görünür.</h1>
+      <p>Teşkilatını, etkinliklerini ve ekip çalışmalarını tek merkezden yönet.</p>
+    </div>
+  </section>
+
+  <!-- ORTA VE ALT: GİRİŞ KARTI + GÖRSELLER -->
+  <section class="auth-panel">
+
+    <div class="auth-card">
+      <span class="pill" id="authMode">GÜVENLİ GİRİŞ</span>
+      <h2 id="authTitle">Yönetim paneline giriş yap</h2>
+      <p id="authDescription">ÜniAK hesabınla devam et.</p>
+      <div id="authNotice" class="form-message" role="status"></div>
+      <form id="authForm" class="auth-form"></form>
+      <p class="auth-foot" id="authFoot">
+        <span id="authFootText">ÜniAK hesabın yok mu?</span>
+        <a href="#request" id="authFootLink">Hesap aç</a>
+      </p>
+    </div>
+
+  </section>
+
+  <div class="auth-image-pair" aria-label="ÜniAK kampanya görselleri">
+      <figure class="auth-image-card">
+        <img class="auth-campaign"
+             src="./assets/kampuse-hosgeldin.jpeg"
+             alt="Kampüse Hoş Geldin kampanya görseli">
+        <figcaption>Kampüse Hoş Geldin · 2026</figcaption>
+      </figure>
+
+      <figure class="auth-image-card">
+        <img class="auth-first-stop"
+             src="./assets/ilk-durak.jpeg"
+             alt="İlk Durak ÜniAK kampanya görseli">
+        <figcaption>İlk Durak ÜniAK</figcaption>
+      </figure>
+    </div>
+
+</main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.min.js"></script>
+  <script src="./config.js"></script>
+  <script src="./supabase-api.js"></script>
+  <script src="./auth.js"></script>
+</body>
+</html>
